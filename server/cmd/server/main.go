@@ -12,6 +12,7 @@ import (
 	"bookkeeping/internal/common"
 	"bookkeeping/internal/ledger"
 	"bookkeeping/internal/models"
+	"bookkeeping/internal/statistics"
 	"bookkeeping/pkg/storage"
 
 	"github.com/gin-gonic/gin"
@@ -79,6 +80,12 @@ func main() {
 	billHandler := bill.NewHandler(billSvc)
 	billGroup := apiV1.Group("/ledgers/:ledgerId/bills")
 	bill.RegisterRoutes(billGroup, billHandler, authMW)
+
+	// Statistics module
+	statSvc := statistics.NewService(db)
+	statHandler := statistics.NewHandler(statSvc)
+	statGroup := apiV1.Group("/ledgers/:ledgerId/statistics")
+	statistics.RegisterRoutes(statGroup, statHandler, authMW)
 
 	// File storage
 	st, err := storage.New(cfg.Storage)
