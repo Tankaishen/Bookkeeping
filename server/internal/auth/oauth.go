@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -14,6 +16,17 @@ import (
 func (h *Handler) OAuthRedirect(c *gin.Context) {
 	provider := c.Param("provider")
 
+	// Generate CSRF state token
+	stateBytes := make([]byte, 16)
+	if _, err := rand.Read(stateBytes); err != nil {
+		common.ErrorInternal(c, "failed to generate state")
+		return
+	}
+	state := hex.EncodeToString(stateBytes)
+
+	// Set state cookie for CSRF validation
+	c.SetCookie("oauth_state", state, 600, "/", "", false, true)
+
 	var redirectURL string
 	switch provider {
 	case "github":
@@ -26,6 +39,7 @@ func (h *Handler) OAuthRedirect(c *gin.Context) {
 			"client_id":    {ghCfg.ClientID},
 			"redirect_uri": {ghCfg.RedirectURL},
 			"scope":        {"user:email"},
+			"state":        {state},
 		}
 		redirectURL = "https://github.com/login/oauth/authorize?" + params.Encode()
 
@@ -40,7 +54,7 @@ func (h *Handler) OAuthRedirect(c *gin.Context) {
 			"redirect_uri":  {wxCfg.RedirectURL},
 			"response_type": {"code"},
 			"scope":         {"snsapi_login"},
-			"state":         {"bookkeeping"},
+			"state":         {state},
 		}
 		redirectURL = "https://open.weixin.qq.com/connect/qrconnect?" + params.Encode() + "#wechat_redirect"
 
@@ -62,6 +76,20 @@ func (h *Handler) OAuthCallback(c *gin.Context) {
 		common.ErrorBadRequest(c, "missing authorization code")
 		return
 	}
+
+	// Validate CSRF state
+	stateCookie, err := c.Cookie("oauth_state")
+	if err != nil || stateCookie == "" {
+		common.ErrorBadRequest(c, "missing oauth state cookie")
+		return
+	}
+	stateParam := c.Query("state")
+	if stateParam == "" || stateParam != stateCookie {
+		common.ErrorBadRequest(c, "invalid oauth state")
+		return
+	}
+	// Clear the state cookie after validation
+	c.SetCookie("oauth_state", "", -1, "/", "", false, true)
 
 	tokens, err := h.svc.HandleOAuthCallback(provider, code)
 	if err != nil {

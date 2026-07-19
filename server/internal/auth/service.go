@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
+	"time"
 
 	"bookkeeping/config"
 	"bookkeeping/internal/models"
@@ -29,6 +31,11 @@ var (
 
 	emailRegex = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
 )
+
+// httpClient is a shared HTTP client with a 15 second timeout for OAuth API calls.
+var httpClient = &http.Client{
+	Timeout: 15 * time.Second,
+}
 
 // Service handles authentication business logic.
 type Service struct {
@@ -271,7 +278,9 @@ func (s *Service) HandleOAuthCallback(provider, code string) (*TokenResponse, er
 		// Update stored tokens
 		existingOAuth.AccessToken = accessToken
 		existingOAuth.RefreshToken = refreshToken
-		s.repo.DB().Save(existingOAuth)
+		if err := s.repo.DB().Save(existingOAuth).Error; err != nil {
+			log.Printf("failed to update OAuth tokens for user %d: %v", existingOAuth.UserID, err)
+		}
 		return s.generateTokens(user)
 	}
 	if !errors.Is(err, gorm.ErrRecordNotFound) {
@@ -364,7 +373,7 @@ func (s *Service) fetchGitHubUser(code string) (*oauthUserInfo, string, string, 
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("Accept", "application/json")
 
-	resp, err := http.DefaultClient.Do(req)
+	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
 	}
@@ -395,7 +404,7 @@ func (s *Service) fetchGitHubUser(code string) (*oauthUserInfo, string, string, 
 	userReq.Header.Set("Authorization", "Bearer "+tokenResp.AccessToken)
 	userReq.Header.Set("Accept", "application/json")
 
-	userResp, err := http.DefaultClient.Do(userReq)
+	userResp, err := httpClient.Do(userReq)
 	if err != nil {
 		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
 	}
@@ -436,7 +445,7 @@ func (s *Service) fetchWeChatUser(code string) (*oauthUserInfo, string, string, 
 		url.QueryEscape(wxCfg.ClientSecret),
 		url.QueryEscape(code),
 	)
-	resp, err := http.Get(tokenURL)
+	resp, err := httpClient.Get(tokenURL)
 	if err != nil {
 		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
 	}
@@ -467,7 +476,7 @@ func (s *Service) fetchWeChatUser(code string) (*oauthUserInfo, string, string, 
 		url.QueryEscape(tokenResp.AccessToken),
 		url.QueryEscape(tokenResp.OpenID),
 	)
-	userResp, err := http.Get(userInfoURL)
+	userResp, err := httpClient.Get(userInfoURL)
 	if err != nil {
 		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
 	}
