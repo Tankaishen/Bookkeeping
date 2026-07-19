@@ -47,7 +47,7 @@ type TransferInput struct {
 // CreateBillInput holds the create bill request data.
 type CreateBillInput struct {
 	Type       string         `json:"type" binding:"required"`
-	Amount     float64        `json:"amount" binding:"required"`
+	Amount     float64        `json:"amount"`
 	Currency   string         `json:"currency"`
 	CategoryID *uint          `json:"category_id"`
 	Note       string         `json:"note"`
@@ -66,7 +66,6 @@ type UpdateBillInput struct {
 	CategoryID *uint          `json:"category_id"`
 	Note       *string        `json:"note"`
 	BillDate   *string        `json:"bill_date"`
-	Source     *string        `json:"source"`
 	Transfer   *TransferInput `json:"transfer"`
 }
 
@@ -219,9 +218,6 @@ func (s *Service) Update(userID, ledgerID, billID uint, input UpdateBillInput) (
 			return nil, fmt.Errorf("%w: bill_date must be in YYYY-MM-DD format", ErrInvalidInput)
 		}
 		bill.BillDate = billDate
-	}
-	if input.Source != nil {
-		bill.Source = *input.Source
 	}
 
 	err = s.repo.DB().Transaction(func(tx *gorm.DB) error {

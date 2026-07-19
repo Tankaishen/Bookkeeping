@@ -103,9 +103,14 @@ func (r *Repository) Restore(id uint) error {
 		Update("deleted_at", nil).Error
 }
 
-// PermanentDelete removes a bill row permanently from the database.
+// PermanentDelete removes a bill row permanently from the database, along with
+// its related transfer and attachment records.
 func (r *Repository) PermanentDelete(id uint) error {
-	return r.db.Unscoped().Delete(&models.Bill{}, id).Error
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		tx.Where("bill_id = ?", id).Delete(&models.Transfer{})
+		tx.Where("bill_id = ?", id).Delete(&models.BillAttachment{})
+		return tx.Unscoped().Delete(&models.Bill{}, id).Error
+	})
 }
 
 // List retrieves bills for a ledger matching the given filter, with pagination,
@@ -180,11 +185,21 @@ func (r *Repository) ListTrash(ledgerID uint, page, pageSize int) ([]models.Bill
 	return bills, total, nil
 }
 
-// EmptyTrash permanently deletes all soft-deleted bills in a ledger.
+// EmptyTrash permanently deletes all soft-deleted bills in a ledger, along with
+// their related transfer and attachment records.
 func (r *Repository) EmptyTrash(ledgerID uint) error {
-	return r.db.Unscoped().
-		Where("ledger_id = ? AND deleted_at IS NOT NULL", ledgerID).
-		Delete(&models.Bill{}).Error
+	return r.db.Transaction(func(tx *gorm.DB) error {
+		var ids []uint
+		tx.Unscoped().Model(&models.Bill{}).
+			Where("ledger_id = ? AND deleted_at IS NOT NULL", ledgerID).
+			Pluck("id", &ids)
+		if len(ids) > 0 {
+			tx.Where("bill_id IN ?", ids).Delete(&models.Transfer{})
+			tx.Where("bill_id IN ?", ids).Delete(&models.BillAttachment{})
+			tx.Unscoped().Where("id IN ?", ids).Delete(&models.Bill{})
+		}
+		return nil
+	})
 }
 
 // FindDeletedByID retrieves a soft-deleted bill by its primary key.
