@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
+	"unicode/utf8"
 
 	"bookkeeping/internal/common"
 	"bookkeeping/internal/models"
@@ -74,6 +76,7 @@ func (s *Service) Create(userID uint, input CreateLedgerInput) (*models.Ledger, 
 			LedgerID: ledger.ID,
 			UserID:   userID,
 			Role:     "admin",
+			JoinedAt: time.Now(),
 		}
 		if err := tx.Create(member).Error; err != nil {
 			return fmt.Errorf("failed to create admin member: %w", err)
@@ -220,6 +223,7 @@ func (s *Service) AddMember(userID, ledgerID uint, input AddMemberInput) (*model
 		LedgerID: ledgerID,
 		UserID:   input.UserID,
 		Role:     role,
+		JoinedAt: time.Now(),
 	}
 	if err := s.repo.CreateMember(member); err != nil {
 		return nil, fmt.Errorf("failed to add member: %w", err)
@@ -291,10 +295,10 @@ func (s *Service) checkAdmin(ledgerID, userID uint) error {
 // validateLedgerName checks that the ledger name is between 1 and 100 characters.
 func validateLedgerName(name string) error {
 	trimmed := strings.TrimSpace(name)
-	if trimmed == "" {
+	if utf8.RuneCountInString(trimmed) == 0 {
 		return fmt.Errorf("%w: ledger name is required", ErrInvalidInput)
 	}
-	if len(trimmed) > 100 {
+	if utf8.RuneCountInString(trimmed) > 100 {
 		return fmt.Errorf("%w: ledger name must be at most 100 characters", ErrInvalidInput)
 	}
 	return nil
