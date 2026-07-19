@@ -13,6 +13,7 @@ import (
 	"bookkeeping/internal/ledger"
 	"bookkeeping/internal/models"
 	"bookkeeping/internal/statistics"
+	"bookkeeping/pkg/cron"
 	"bookkeeping/pkg/storage"
 
 	"github.com/gin-gonic/gin"
@@ -99,6 +100,9 @@ func main() {
 
 	// Serve uploaded files
 	r.Static("/uploads", cfg.Storage.LocalPath)
+
+	// Start background cleanup cron job (purges bills deleted over 30 days)
+	cron.StartCleanupJob(db, st)
 
 	// Start server
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
