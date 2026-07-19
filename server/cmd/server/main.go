@@ -12,6 +12,7 @@ import (
 	"bookkeeping/internal/common"
 	"bookkeeping/internal/ledger"
 	"bookkeeping/internal/models"
+	"bookkeeping/pkg/storage"
 
 	"github.com/gin-gonic/gin"
 )
@@ -78,6 +79,19 @@ func main() {
 	billHandler := bill.NewHandler(billSvc)
 	billGroup := apiV1.Group("/ledgers/:ledgerId/bills")
 	bill.RegisterRoutes(billGroup, billHandler, authMW)
+
+	// File storage
+	st, err := storage.New(cfg.Storage)
+	if err != nil {
+		log.Fatalf("Failed to initialize storage: %v", err)
+	}
+
+	// Bill attachment routes
+	billAttHandler := bill.NewAttachmentHandler(billRepo, st, int64(cfg.Storage.MaxSizeMB))
+	bill.RegisterAttachmentRoutes(billGroup, billAttHandler, authMW)
+
+	// Serve uploaded files
+	r.Static("/uploads", cfg.Storage.LocalPath)
 
 	// Start server
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
