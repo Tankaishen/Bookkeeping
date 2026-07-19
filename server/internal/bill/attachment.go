@@ -28,13 +28,10 @@ func NewAttachmentHandler(repo *Repository, st *storage.Storage, maxSizeMB int64
 }
 
 // RegisterAttachmentRoutes registers attachment routes on the bills router group.
-// All routes require authentication.
-func RegisterAttachmentRoutes(r *gin.RouterGroup, h *AttachmentHandler, authMW gin.HandlerFunc) {
-	r.Use(authMW)
-	{
-		r.POST("/:id/attachments", h.Upload)
-		r.DELETE("/:id/attachments/:attachId", h.Delete)
-	}
+// Authentication middleware is already applied to the group by RegisterRoutes.
+func RegisterAttachmentRoutes(r *gin.RouterGroup, h *AttachmentHandler) {
+	r.POST("/:id/attachments", h.Upload)
+	r.DELETE("/:id/attachments/:attachId", h.Delete)
 }
 
 // Upload handles file upload for a bill attachment.

@@ -88,7 +88,7 @@ func main() {
 
 	// Bill attachment routes
 	billAttHandler := bill.NewAttachmentHandler(billRepo, st, int64(cfg.Storage.MaxSizeMB))
-	bill.RegisterAttachmentRoutes(billGroup, billAttHandler, authMW)
+	bill.RegisterAttachmentRoutes(billGroup, billAttHandler)
 
 	// Serve uploaded files
 	r.Static("/uploads", cfg.Storage.LocalPath)
