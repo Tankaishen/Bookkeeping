@@ -26,12 +26,12 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler, authMW gin.HandlerFunc) {
 	{
 		r.GET("", h.List)
 		r.POST("", h.Create)
-		r.GET("/:id", h.Get)
-		r.PUT("/:id", h.Update)
-		r.DELETE("/:id", h.Delete)
-		r.GET("/:id/members", h.ListMembers)
-		r.POST("/:id/members", h.AddMember)
-		r.DELETE("/:id/members/:userId", h.RemoveMember)
+		r.GET("/:ledgerId", h.Get)
+		r.PUT("/:ledgerId", h.Update)
+		r.DELETE("/:ledgerId", h.Delete)
+		r.GET("/:ledgerId/members", h.ListMembers)
+		r.POST("/:ledgerId/members", h.AddMember)
+		r.DELETE("/:ledgerId/members/:userId", h.RemoveMember)
 	}
 }
 
@@ -83,7 +83,7 @@ func (h *Handler) Get(c *gin.Context) {
 		return
 	}
 
-	ledgerID, err := parseIDParam(c, "id")
+	ledgerID, err := parseIDParam(c, "ledgerId")
 	if err != nil {
 		common.ErrorBadRequest(c, "invalid ledger id")
 		return
@@ -106,7 +106,7 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
-	ledgerID, err := parseIDParam(c, "id")
+	ledgerID, err := parseIDParam(c, "ledgerId")
 	if err != nil {
 		common.ErrorBadRequest(c, "invalid ledger id")
 		return
@@ -135,7 +135,7 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 
-	ledgerID, err := parseIDParam(c, "id")
+	ledgerID, err := parseIDParam(c, "ledgerId")
 	if err != nil {
 		common.ErrorBadRequest(c, "invalid ledger id")
 		return
@@ -157,7 +157,7 @@ func (h *Handler) ListMembers(c *gin.Context) {
 		return
 	}
 
-	ledgerID, err := parseIDParam(c, "id")
+	ledgerID, err := parseIDParam(c, "ledgerId")
 	if err != nil {
 		common.ErrorBadRequest(c, "invalid ledger id")
 		return
@@ -180,7 +180,7 @@ func (h *Handler) AddMember(c *gin.Context) {
 		return
 	}
 
-	ledgerID, err := parseIDParam(c, "id")
+	ledgerID, err := parseIDParam(c, "ledgerId")
 	if err != nil {
 		common.ErrorBadRequest(c, "invalid ledger id")
 		return
@@ -209,7 +209,7 @@ func (h *Handler) RemoveMember(c *gin.Context) {
 		return
 	}
 
-	ledgerID, err := parseIDParam(c, "id")
+	ledgerID, err := parseIDParam(c, "ledgerId")
 	if err != nil {
 		common.ErrorBadRequest(c, "invalid ledger id")
 		return
