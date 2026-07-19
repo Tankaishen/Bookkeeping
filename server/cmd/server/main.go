@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"bookkeeping/config"
 	"bookkeeping/internal/auth"
@@ -100,6 +103,24 @@ func main() {
 
 	// Serve uploaded files
 	r.Static("/uploads", cfg.Storage.LocalPath)
+
+	// Serve frontend static files in release mode (SPA)
+	if gin.Mode() == gin.ReleaseMode {
+		webDist := "../web/dist"
+		if _, err := os.Stat(webDist); err == nil {
+			r.Static("/assets", filepath.Join(webDist, "assets"))
+			r.StaticFile("/favicon.ico", filepath.Join(webDist, "favicon.ico"))
+			r.NoRoute(func(c *gin.Context) {
+				path := c.Request.URL.Path
+				if strings.HasPrefix(path, "/api/") || strings.HasPrefix(path, "/uploads/") {
+					common.ErrorNotFound(c, "not found")
+					return
+				}
+				c.File(filepath.Join(webDist, "index.html"))
+			})
+			log.Printf("Serving frontend from %s", webDist)
+		}
+	}
 
 	// Start background cleanup cron job (purges bills deleted over 30 days)
 	cron.StartCleanupJob(db, st)
