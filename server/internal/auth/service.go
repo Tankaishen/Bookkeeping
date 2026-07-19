@@ -232,6 +232,43 @@ func (s *Service) UpdateProfile(userID uint, input UpdateProfileInput) (*models.
 	return user, nil
 }
 
+// ChangePasswordInput holds the password change request data.
+type ChangePasswordInput struct {
+	OldPassword string `json:"old_password" binding:"required"`
+	NewPassword string `json:"new_password" binding:"required,min=6"`
+}
+
+// ChangePassword verifies the old password and sets a new one.
+func (s *Service) ChangePassword(userID uint, input ChangePasswordInput) error {
+	user, err := s.repo.FindUserByID(userID)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return errors.New("user not found")
+		}
+		return fmt.Errorf("database error: %w", err)
+	}
+
+	if user.PasswordHash == "" {
+		return fmt.Errorf("%w: account uses third-party login, no password set", ErrInvalidInput)
+	}
+
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(input.OldPassword)); err != nil {
+		return fmt.Errorf("%w: old password is incorrect", ErrInvalidCreds)
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(input.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("failed to hash password: %w", err)
+	}
+
+	user.PasswordHash = string(hash)
+	if err := s.repo.UpdateUser(user); err != nil {
+		return fmt.Errorf("failed to update password: %w", err)
+	}
+
+	return nil
+}
+
 // --- OAuth ---
 
 // oauthUserInfo holds normalized user info from an OAuth provider.

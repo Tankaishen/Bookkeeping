@@ -33,6 +33,7 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler, authMW gin.HandlerFunc) {
 	{
 		protected.GET("/me", h.GetMe)
 		protected.PUT("/me", h.UpdateMe)
+		protected.PUT("/me/password", h.ChangePassword)
 	}
 }
 
@@ -131,6 +132,28 @@ func (h *Handler) UpdateMe(c *gin.Context) {
 	}
 
 	common.Success(c, user)
+}
+
+// ChangePassword updates the authenticated user's password.
+func (h *Handler) ChangePassword(c *gin.Context) {
+	userID := common.GetUserID(c)
+	if userID == 0 {
+		common.ErrorUnauthorized(c, "unauthorized")
+		return
+	}
+
+	var input ChangePasswordInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		common.ErrorBadRequest(c, "invalid request body: "+err.Error())
+		return
+	}
+
+	if err := h.svc.ChangePassword(userID, input); err != nil {
+		handleServiceError(c, err)
+		return
+	}
+
+	common.Success(c, nil)
 }
 
 // handleServiceError maps service errors to appropriate HTTP responses.
