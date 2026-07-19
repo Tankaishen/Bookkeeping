@@ -7,6 +7,7 @@ import (
 
 	"bookkeeping/config"
 	"bookkeeping/internal/auth"
+	"bookkeeping/internal/category"
 	"bookkeeping/internal/common"
 	"bookkeeping/internal/ledger"
 	"bookkeeping/internal/models"
@@ -62,6 +63,13 @@ func main() {
 	ledgerHandler := ledger.NewHandler(ledgerSvc)
 	ledgerGroup := apiV1.Group("/ledgers")
 	ledger.RegisterRoutes(ledgerGroup, ledgerHandler, authMW)
+
+	// Category module
+	categoryRepo := category.NewRepository(db)
+	categorySvc := category.NewService(categoryRepo)
+	categoryHandler := category.NewHandler(categorySvc)
+	categoryGroup := apiV1.Group("/ledgers/:ledgerId/categories")
+	category.RegisterRoutes(categoryGroup, categoryHandler, authMW)
 
 	// Start server
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
