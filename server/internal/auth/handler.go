@@ -24,6 +24,10 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler, authMW gin.HandlerFunc) {
 	r.POST("/login", h.Login)
 	r.POST("/refresh", h.Refresh)
 
+	// OAuth routes (public)
+	r.GET("/oauth/:provider", h.OAuthRedirect)
+	r.GET("/oauth/:provider/callback", h.OAuthCallback)
+
 	protected := r.Group("")
 	protected.Use(authMW)
 	{
@@ -142,6 +146,10 @@ func handleServiceError(c *gin.Context, err error) {
 		common.ErrorForbidden(c, err.Error())
 	case errors.Is(err, ErrInvalidToken):
 		common.ErrorUnauthorized(c, err.Error())
+	case errors.Is(err, ErrUnsupportedProvider):
+		common.ErrorBadRequest(c, err.Error())
+	case errors.Is(err, ErrOAuthFailed):
+		common.Error(c, 502, 502, err.Error())
 	default:
 		common.ErrorInternal(c, "internal server error")
 	}

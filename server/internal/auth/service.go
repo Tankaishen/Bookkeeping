@@ -1,8 +1,14 @@
 package auth
 
 import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 
@@ -217,6 +223,299 @@ func (s *Service) UpdateProfile(userID uint, input UpdateProfileInput) (*models.
 	}
 
 	return user, nil
+}
+
+// --- OAuth ---
+
+// oauthUserInfo holds normalized user info from an OAuth provider.
+type oauthUserInfo struct {
+	ProviderUserID string
+	Username       string
+	Email          string
+	AvatarURL      string
+}
+
+var ErrUnsupportedProvider = errors.New("unsupported OAuth provider")
+var ErrOAuthFailed         = errors.New("OAuth authentication failed")
+
+// HandleOAuthCallback exchanges the authorization code for tokens, fetches user info
+// from the provider, finds or creates a local user with OAuth binding, and returns a TokenResponse.
+func (s *Service) HandleOAuthCallback(provider, code string) (*TokenResponse, error) {
+	var info *oauthUserInfo
+	var accessToken, refreshToken string
+	var err error
+
+	switch provider {
+	case "github":
+		info, accessToken, refreshToken, err = s.fetchGitHubUser(code)
+	case "wechat":
+		info, accessToken, refreshToken, err = s.fetchWeChatUser(code)
+	default:
+		return nil, ErrUnsupportedProvider
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	// Check if this OAuth binding already exists
+	existingOAuth, err := s.repo.FindOAuthByProvider(provider, info.ProviderUserID)
+	if err == nil {
+		// Binding exists — log in as that user
+		user, err := s.repo.FindUserByID(existingOAuth.UserID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to find user: %w", err)
+		}
+		if user.Status != 1 {
+			return nil, ErrUserDisabled
+		}
+		// Update stored tokens
+		existingOAuth.AccessToken = accessToken
+		existingOAuth.RefreshToken = refreshToken
+		s.repo.DB().Save(existingOAuth)
+		return s.generateTokens(user)
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, fmt.Errorf("database error: %w", err)
+	}
+
+	// Binding does not exist — try to link by email
+	var user *models.User
+	isNewUser := false
+
+	if info.Email != "" {
+		existingUser, err := s.repo.FindUserByEmail(info.Email)
+		if err == nil {
+			user = existingUser
+		} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("database error: %w", err)
+		}
+	}
+
+	if user == nil {
+		// Create a new user
+		isNewUser = true
+		username := info.Username
+		if username == "" {
+			username = "user_" + randomHex(8)
+		}
+		// Ensure username uniqueness
+		if _, err := s.repo.FindUserByUsername(username); err == nil {
+			username = username + "_" + randomHex(4)
+		}
+
+		email := info.Email
+		if email == "" {
+			email = username + "@oauth.placeholder"
+		}
+
+		user = &models.User{
+			Username:  username,
+			Email:     email,
+			AvatarURL: info.AvatarURL,
+			Status:    1,
+		}
+	}
+
+	// Create user (if new), OAuth binding, and default ledger in a transaction
+	err = s.repo.DB().Transaction(func(tx *gorm.DB) error {
+		if isNewUser {
+			if err := s.repo.CreateUserTx(tx, user); err != nil {
+				return fmt.Errorf("failed to create user: %w", err)
+			}
+			if err := s.createDefaultLedger(tx, user.ID); err != nil {
+				return fmt.Errorf("failed to create default ledger: %w", err)
+			}
+		}
+
+		oauthBinding := &models.UserOAuth{
+			UserID:         user.ID,
+			Provider:       provider,
+			ProviderUserID: info.ProviderUserID,
+			AccessToken:    accessToken,
+			RefreshToken:   refreshToken,
+		}
+		if err := tx.Create(oauthBinding).Error; err != nil {
+			return fmt.Errorf("failed to create OAuth binding: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return s.generateTokens(user)
+}
+
+// fetchGitHubUser exchanges the code for a GitHub access token and fetches user info.
+func (s *Service) fetchGitHubUser(code string) (*oauthUserInfo, string, string, error) {
+	ghCfg := s.cfg.OAuth.GitHub
+
+	// Exchange code for access token
+	data := url.Values{
+		"client_id":     {ghCfg.ClientID},
+		"client_secret": {ghCfg.ClientSecret},
+		"code":          {code},
+		"redirect_uri":  {ghCfg.RedirectURL},
+	}
+	req, err := http.NewRequest("POST", "https://github.com/login/oauth/access_token", strings.NewReader(data.Encode()))
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
+	}
+
+	var tokenResp struct {
+		AccessToken string `json:"access_token"`
+		TokenType   string `json:"token_type"`
+		Error       string `json:"error"`
+	}
+	if err := json.Unmarshal(body, &tokenResp); err != nil {
+		return nil, "", "", fmt.Errorf("%w: invalid token response", ErrOAuthFailed)
+	}
+	if tokenResp.Error != "" || tokenResp.AccessToken == "" {
+		return nil, "", "", fmt.Errorf("%w: %s", ErrOAuthFailed, tokenResp.Error)
+	}
+
+	// Fetch user info
+	userReq, err := http.NewRequest("GET", "https://api.github.com/user", nil)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
+	}
+	userReq.Header.Set("Authorization", "Bearer "+tokenResp.AccessToken)
+	userReq.Header.Set("Accept", "application/json")
+
+	userResp, err := http.DefaultClient.Do(userReq)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
+	}
+	defer userResp.Body.Close()
+
+	userBody, err := io.ReadAll(userResp.Body)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
+	}
+
+	var ghUser struct {
+		ID        int64  `json:"id"`
+		Login     string `json:"login"`
+		Email     string `json:"email"`
+		AvatarURL string `json:"avatar_url"`
+	}
+	if err := json.Unmarshal(userBody, &ghUser); err != nil {
+		return nil, "", "", fmt.Errorf("%w: invalid user response", ErrOAuthFailed)
+	}
+
+	info := &oauthUserInfo{
+		ProviderUserID: fmt.Sprintf("%d", ghUser.ID),
+		Username:       ghUser.Login,
+		Email:          ghUser.Email,
+		AvatarURL:      ghUser.AvatarURL,
+	}
+	return info, tokenResp.AccessToken, "", nil
+}
+
+// fetchWeChatUser exchanges the code for a WeChat access token and fetches user info.
+func (s *Service) fetchWeChatUser(code string) (*oauthUserInfo, string, string, error) {
+	wxCfg := s.cfg.OAuth.WeChat
+
+	// Exchange code for access token
+	tokenURL := fmt.Sprintf(
+		"https://api.weixin.qq.com/sns/oauth2/access_token?appid=%s&secret=%s&code=%s&grant_type=authorization_code",
+		url.QueryEscape(wxCfg.ClientID),
+		url.QueryEscape(wxCfg.ClientSecret),
+		url.QueryEscape(code),
+	)
+	resp, err := http.Get(tokenURL)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
+	}
+
+	var tokenResp struct {
+		AccessToken  string `json:"access_token"`
+		RefreshToken string `json:"refresh_token"`
+		OpenID       string `json:"openid"`
+		ErrCode      int    `json:"errcode"`
+		ErrMsg       string `json:"errmsg"`
+	}
+	if err := json.Unmarshal(body, &tokenResp); err != nil {
+		return nil, "", "", fmt.Errorf("%w: invalid token response", ErrOAuthFailed)
+	}
+	if tokenResp.ErrCode != 0 || tokenResp.AccessToken == "" {
+		return nil, "", "", fmt.Errorf("%w: %s", ErrOAuthFailed, tokenResp.ErrMsg)
+	}
+
+	// Fetch user info
+	userInfoURL := fmt.Sprintf(
+		"https://api.weixin.qq.com/sns/userinfo?access_token=%s&openid=%s",
+		url.QueryEscape(tokenResp.AccessToken),
+		url.QueryEscape(tokenResp.OpenID),
+	)
+	userResp, err := http.Get(userInfoURL)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
+	}
+	defer userResp.Body.Close()
+
+	userBody, err := io.ReadAll(userResp.Body)
+	if err != nil {
+		return nil, "", "", fmt.Errorf("%w: %v", ErrOAuthFailed, err)
+	}
+
+	var wxUser struct {
+		OpenID   string `json:"openid"`
+		Nickname string `json:"nickname"`
+		HeadImg  string `json:"headimgurl"`
+		ErrCode  int    `json:"errcode"`
+		ErrMsg   string `json:"errmsg"`
+	}
+	if err := json.Unmarshal(userBody, &wxUser); err != nil {
+		return nil, "", "", fmt.Errorf("%w: invalid user response", ErrOAuthFailed)
+	}
+	if wxUser.ErrCode != 0 {
+		return nil, "", "", fmt.Errorf("%w: %s", ErrOAuthFailed, wxUser.ErrMsg)
+	}
+
+	info := &oauthUserInfo{
+		ProviderUserID: wxUser.OpenID,
+		Username:       wxUser.Nickname,
+		Email:          "", // WeChat does not provide email
+		AvatarURL:      wxUser.HeadImg,
+	}
+	return info, tokenResp.AccessToken, tokenResp.RefreshToken, nil
+}
+
+// GetOAuthBindings returns all OAuth bindings for a user.
+func (s *Service) GetOAuthBindings(userID uint) ([]models.UserOAuth, error) {
+	return s.repo.FindOAuthByUserID(userID)
+}
+
+// UnbindOAuth removes an OAuth binding for a user.
+func (s *Service) UnbindOAuth(userID uint, provider string) error {
+	return s.repo.DeleteOAuth(userID, provider)
+}
+
+// randomHex generates a random hex string of the given byte length.
+func randomHex(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // createDefaultLedger creates the default personal ledger with categories for a new user.

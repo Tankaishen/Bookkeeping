@@ -78,6 +78,26 @@ func (r *Repository) FindOAuthByProvider(provider, providerUserID string) (*mode
 	return &oauth, nil
 }
 
+func (r *Repository) FindOAuthByUserID(userID uint) ([]models.UserOAuth, error) {
+	var bindings []models.UserOAuth
+	err := r.db.Where("user_id = ?", userID).Find(&bindings).Error
+	if err != nil {
+		return nil, err
+	}
+	return bindings, nil
+}
+
+func (r *Repository) DeleteOAuth(userID uint, provider string) error {
+	result := r.db.Where("user_id = ? AND provider = ?", userID, provider).Delete(&models.UserOAuth{})
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
 // --- Ledger ---
 
 func (r *Repository) CreateLedger(ledger *models.Ledger) error {
