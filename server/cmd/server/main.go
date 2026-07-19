@@ -8,6 +8,7 @@ import (
 	"bookkeeping/config"
 	"bookkeeping/internal/auth"
 	"bookkeeping/internal/common"
+	"bookkeeping/internal/ledger"
 	"bookkeeping/internal/models"
 
 	"github.com/gin-gonic/gin"
@@ -54,6 +55,13 @@ func main() {
 	apiV1 := r.Group("/api/v1")
 	authGroup := apiV1.Group("/auth")
 	auth.RegisterRoutes(authGroup, authHandler, authMW)
+
+	// Ledger module
+	ledgerRepo := ledger.NewRepository(db)
+	ledgerSvc := ledger.NewService(ledgerRepo)
+	ledgerHandler := ledger.NewHandler(ledgerSvc)
+	ledgerGroup := apiV1.Group("/ledgers")
+	ledger.RegisterRoutes(ledgerGroup, ledgerHandler, authMW)
 
 	// Start server
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
