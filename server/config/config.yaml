@@ -1,0 +1,32 @@
+server:
+  port: 8080
+  mode: debug
+  debug: true
+
+database:
+  host: localhost
+  port: 3306
+  user: root
+  password: ""
+  dbname: bookkeeping
+  charset: utf8mb4
+
+jwt:
+  secret: "change-me-in-production"
+  access_expiry: 2h
+  refresh_expiry: 168h
+
+oauth:
+  github:
+    client_id: "your-github-client-id"
+    client_secret: "your-github-client-secret"
+    redirect_url: "http://localhost:8080/api/v1/auth/oauth/github/callback"
+  wechat:
+    client_id: "your-wechat-client-id"
+    client_secret: "your-wechat-client-secret"
+    redirect_url: "http://localhost:8080/api/v1/auth/oauth/wechat/callback"
+
+storage:
+  type: local
+  local_path: ./uploads
+  max_size_mb: 10
