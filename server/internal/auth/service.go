@@ -20,6 +20,8 @@ var (
 	ErrUserDisabled    = errors.New("user account is disabled")
 	ErrInvalidToken    = errors.New("invalid or expired token")
 	ErrInvalidInput    = errors.New("invalid input")
+
+	emailRegex = regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
 )
 
 // Service handles authentication business logic.
@@ -90,20 +92,24 @@ func (s *Service) Register(input RegisterInput) (*models.User, *TokenResponse, e
 		return nil, nil, fmt.Errorf("failed to hash password: %w", err)
 	}
 
-	// Create user
+	// Create user and default ledger in a transaction
 	user := &models.User{
 		Username:     input.Username,
 		Email:        input.Email,
 		PasswordHash: hash,
 		Status:       1,
 	}
-	if err := s.repo.CreateUser(user); err != nil {
-		return nil, nil, fmt.Errorf("failed to create user: %w", err)
-	}
-
-	// Create default ledger
-	if err := s.createDefaultLedger(user.ID); err != nil {
-		return nil, nil, fmt.Errorf("failed to create default ledger: %w", err)
+	err = s.repo.DB().Transaction(func(tx *gorm.DB) error {
+		if err := s.repo.CreateUserTx(tx, user); err != nil {
+			return fmt.Errorf("failed to create user: %w", err)
+		}
+		if err := s.createDefaultLedger(tx, user.ID); err != nil {
+			return fmt.Errorf("failed to create default ledger: %w", err)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, err
 	}
 
 	// Generate tokens
@@ -193,6 +199,9 @@ func (s *Service) UpdateProfile(userID uint, input UpdateProfileInput) (*models.
 		}
 		// Check email uniqueness
 		existing, err := s.repo.FindUserByEmail(email)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, fmt.Errorf("database error: %w", err)
+		}
 		if err == nil && existing.ID != userID {
 			return nil, ErrUserExists
 		}
@@ -211,13 +220,13 @@ func (s *Service) UpdateProfile(userID uint, input UpdateProfileInput) (*models.
 }
 
 // createDefaultLedger creates the default personal ledger with categories for a new user.
-func (s *Service) createDefaultLedger(userID uint) error {
+func (s *Service) createDefaultLedger(tx *gorm.DB, userID uint) error {
 	ledger := &models.Ledger{
 		Name:    "默认账本",
 		OwnerID: userID,
 		Type:    "personal",
 	}
-	if err := s.repo.CreateLedger(ledger); err != nil {
+	if err := s.repo.CreateLedgerTx(tx, ledger); err != nil {
 		return err
 	}
 
@@ -227,17 +236,17 @@ func (s *Service) createDefaultLedger(userID uint) error {
 		UserID:   userID,
 		Role:     "admin",
 	}
-	if err := s.repo.CreateLedgerMember(member); err != nil {
+	if err := s.repo.CreateLedgerMemberTx(tx, member); err != nil {
 		return err
 	}
 
 	// Create default categories with parent-child relationships
-	return s.createDefaultCategories(ledger.ID)
+	return s.createDefaultCategories(tx, ledger.ID)
 }
 
 // createDefaultCategories creates the default expense and income categories
 // with proper parent-child relationships for a ledger.
-func (s *Service) createDefaultCategories(ledgerID uint) error {
+func (s *Service) createDefaultCategories(tx *gorm.DB, ledgerID uint) error {
 	type parentDef struct {
 		name     string
 		catType  string
@@ -273,7 +282,7 @@ func (s *Service) createDefaultCategories(ledgerID uint) error {
 			SortOrder: sortOrder,
 			IsDefault: 1,
 		}
-		if err := s.repo.CreateCategory(parent); err != nil {
+		if err := s.repo.CreateCategoryTx(tx, parent); err != nil {
 			return err
 		}
 
@@ -289,7 +298,7 @@ func (s *Service) createDefaultCategories(ledgerID uint) error {
 				SortOrder: i + 1,
 				IsDefault: 1,
 			}
-			if err := s.repo.CreateCategory(child); err != nil {
+			if err := s.repo.CreateCategoryTx(tx, child); err != nil {
 				return err
 			}
 		}
@@ -350,6 +359,5 @@ func isValidEmail(email string) bool {
 	if email == "" {
 		return false
 	}
-	re := regexp.MustCompile(`^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$`)
-	return re.MatchString(email)
+	return emailRegex.MatchString(email)
 }
