@@ -43,7 +43,11 @@ type UpdateCategoryInput struct {
 }
 
 // GetTree returns the category tree for a ledger, optionally filtered by type.
-func (s *Service) GetTree(ledgerID uint, catType string) ([]models.Category, error) {
+func (s *Service) GetTree(userID, ledgerID uint, catType string) ([]models.Category, error) {
+	if err := s.repo.CheckMembership(ledgerID, userID); err != nil {
+		return nil, err
+	}
+
 	flat, err := s.repo.FindByLedgerID(ledgerID, catType)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch categories: %w", err)
@@ -53,7 +57,11 @@ func (s *Service) GetTree(ledgerID uint, catType string) ([]models.Category, err
 }
 
 // Create validates input and creates a new category.
-func (s *Service) Create(ledgerID uint, input CreateCategoryInput) (*models.Category, error) {
+func (s *Service) Create(userID, ledgerID uint, input CreateCategoryInput) (*models.Category, error) {
+	if err := s.repo.CheckMembership(ledgerID, userID); err != nil {
+		return nil, err
+	}
+
 	// Validate type
 	if input.Type != "income" && input.Type != "expense" {
 		return nil, fmt.Errorf("%w: type must be income or expense", ErrInvalidInput)
@@ -82,6 +90,11 @@ func (s *Service) Create(ledgerID uint, input CreateCategoryInput) (*models.Cate
 			return nil, fmt.Errorf("%w: parent category does not belong to this ledger", ErrInvalidInput)
 		}
 
+		// Child category type must match parent type
+		if parent.Type != input.Type {
+			return nil, fmt.Errorf("%w: child category type must match parent type", ErrInvalidInput)
+		}
+
 		// Validate level constraint
 		if err := validateCategoryLevel(parent.Level); err != nil {
 			return nil, err
@@ -108,7 +121,11 @@ func (s *Service) Create(ledgerID uint, input CreateCategoryInput) (*models.Cate
 }
 
 // Update modifies a category's name, icon, or sort_order.
-func (s *Service) Update(ledgerID, categoryID uint, input UpdateCategoryInput) (*models.Category, error) {
+func (s *Service) Update(userID, ledgerID, categoryID uint, input UpdateCategoryInput) (*models.Category, error) {
+	if err := s.repo.CheckMembership(ledgerID, userID); err != nil {
+		return nil, err
+	}
+
 	cat, err := s.repo.FindByID(categoryID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -145,7 +162,11 @@ func (s *Service) Update(ledgerID, categoryID uint, input UpdateCategoryInput) (
 }
 
 // Delete removes a category after checking it has no children and no bills.
-func (s *Service) Delete(ledgerID, categoryID uint) error {
+func (s *Service) Delete(userID, ledgerID, categoryID uint) error {
+	if err := s.repo.CheckMembership(ledgerID, userID); err != nil {
+		return err
+	}
+
 	cat, err := s.repo.FindByID(categoryID)
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {

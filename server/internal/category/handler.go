@@ -51,7 +51,7 @@ func (h *Handler) GetTree(c *gin.Context) {
 		return
 	}
 
-	tree, err := h.svc.GetTree(ledgerID, catType)
+	tree, err := h.svc.GetTree(userID, ledgerID, catType)
 	if err != nil {
 		handleServiceError(c, err)
 		return
@@ -80,7 +80,7 @@ func (h *Handler) Create(c *gin.Context) {
 		return
 	}
 
-	cat, err := h.svc.Create(ledgerID, input)
+	cat, err := h.svc.Create(userID, ledgerID, input)
 	if err != nil {
 		handleServiceError(c, err)
 		return
@@ -115,7 +115,7 @@ func (h *Handler) Update(c *gin.Context) {
 		return
 	}
 
-	cat, err := h.svc.Update(ledgerID, categoryID, input)
+	cat, err := h.svc.Update(userID, ledgerID, categoryID, input)
 	if err != nil {
 		handleServiceError(c, err)
 		return
@@ -144,7 +144,7 @@ func (h *Handler) Delete(c *gin.Context) {
 		return
 	}
 
-	if err := h.svc.Delete(ledgerID, categoryID); err != nil {
+	if err := h.svc.Delete(userID, ledgerID, categoryID); err != nil {
 		handleServiceError(c, err)
 		return
 	}
@@ -169,6 +169,8 @@ func handleServiceError(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, ErrInvalidInput):
 		common.ErrorBadRequest(c, err.Error())
+	case errors.Is(err, common.ErrNotLedgerMember):
+		common.ErrorForbidden(c, err.Error())
 	case errors.Is(err, common.ErrCategoryNotFound):
 		common.ErrorNotFound(c, err.Error())
 	case errors.Is(err, common.ErrCategoryHasChild):

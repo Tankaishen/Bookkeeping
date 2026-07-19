@@ -1,6 +1,7 @@
 package category
 
 import (
+	"bookkeeping/internal/common"
 	"bookkeeping/internal/models"
 
 	"gorm.io/gorm"
@@ -74,4 +75,17 @@ func (r *Repository) HasBills(categoryID uint) (bool, error) {
 		return false, err
 	}
 	return count > 0, nil
+}
+
+// CheckMembership verifies that the given user is a member of the specified ledger.
+func (r *Repository) CheckMembership(ledgerID, userID uint) error {
+	var count int64
+	err := r.db.Model(&models.LedgerMember{}).Where("ledger_id = ? AND user_id = ?", ledgerID, userID).Count(&count).Error
+	if err != nil {
+		return err
+	}
+	if count == 0 {
+		return common.ErrNotLedgerMember
+	}
+	return nil
 }
