@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"bookkeeping/config"
+	"bookkeeping/internal/auth"
 	"bookkeeping/internal/common"
 	"bookkeeping/internal/models"
 
@@ -43,6 +44,16 @@ func main() {
 	r.GET("/health", func(c *gin.Context) {
 		common.Success(c, gin.H{"status": "ok"})
 	})
+
+	// Auth module
+	authRepo := auth.NewRepository(db)
+	authSvc := auth.NewService(authRepo, cfg)
+	authHandler := auth.NewHandler(authSvc)
+	authMW := common.AuthMiddleware(cfg.JWT.Secret)
+
+	apiV1 := r.Group("/api/v1")
+	authGroup := apiV1.Group("/auth")
+	auth.RegisterRoutes(authGroup, authHandler, authMW)
 
 	// Start server
 	addr := fmt.Sprintf(":%d", cfg.Server.Port)
