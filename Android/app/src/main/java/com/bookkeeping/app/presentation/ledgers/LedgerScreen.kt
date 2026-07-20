@@ -16,13 +16,17 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bookkeeping.app.presentation.components.ErrorBanner
 import com.bookkeeping.app.presentation.components.LoadingIndicator
+import kotlinx.coroutines.launch
 
 @Composable
 fun LedgerScreen(viewModel: LedgerViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()
     var showCreateDialog by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
     Scaffold(
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
             FloatingActionButton(onClick = { showCreateDialog = true }) {
                 Icon(Icons.Default.Add, "新建账本")
@@ -50,7 +54,14 @@ fun LedgerScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                                         Icon(Icons.Default.Delete, "删除", tint = MaterialTheme.colorScheme.error)
                                     }
                                 },
-                                modifier = Modifier.clickable { viewModel.switchLedger(ledger.id) }
+                                // TODO: Multi-ledger switching is not yet wired through the app
+                                //  (other screens hardcode ledgerId = 1). Avoid misleading the
+                                //  user by showing a notice instead of a fake "current" switch.
+                                modifier = Modifier.clickable {
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("多账本切换将在后续版本支持")
+                                    }
+                                }
                             )
                             HorizontalDivider()
                         }

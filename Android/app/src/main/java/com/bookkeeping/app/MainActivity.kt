@@ -17,6 +17,7 @@ import com.bookkeeping.app.presentation.components.AppDrawer
 import com.bookkeeping.app.presentation.navigation.AppNavGraph
 import com.bookkeeping.app.presentation.navigation.Routes
 import com.bookkeeping.app.presentation.theme.BookkeepingTheme
+import com.bookkeeping.app.util.AuthEventManager
 import com.bookkeeping.app.util.TokenManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -39,15 +40,38 @@ class MainActivity : ComponentActivity() {
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = navBackStackEntry?.destination?.route
 
-                val isLoggedIn = tokenManager.isLoggedIn()
-                val startDestination = if (isLoggedIn) Routes.BILLS else Routes.LOGIN
-                val authRoutes = listOf(Routes.LOGIN, Routes.REGISTER)
-                val showDrawer = currentRoute !in authRoutes
+                val startDestination = if (tokenManager.isLoggedIn()) Routes.BILLS else Routes.LOGIN
 
-                if (showDrawer) {
-                    ModalNavigationDrawer(
-                        drawerState = drawerState,
-                        drawerContent = {
+                // The drawer is only available on the main tab screens, never on
+                // login/register or on detail/form screens pushed on top of them.
+                val mainRoutes = listOf(
+                    Routes.BILLS,
+                    Routes.STATISTICS,
+                    Routes.CATEGORIES,
+                    Routes.LEDGERS,
+                    Routes.TRASH,
+                    Routes.SETTINGS
+                )
+                val showDrawer = currentRoute in mainRoutes
+
+                // Forced logout (e.g. refresh token rejected by the server).
+                LaunchedEffect(Unit) {
+                    AuthEventManager.logoutEvents.collect {
+                        tokenManager.clearTokens()
+                        navController.navigate(Routes.LOGIN) {
+                            popUpTo(0) { inclusive = true }
+                        }
+                    }
+                }
+
+                // A single ModalNavigationDrawer + Scaffold + NavHost is always mounted.
+                // Only the drawer chrome is toggled via gesturesEnabled/drawerContent so the
+                // NavHost (and its NavController association) is never disposed/recreated.
+                ModalNavigationDrawer(
+                    drawerState = drawerState,
+                    gesturesEnabled = showDrawer,
+                    drawerContent = {
+                        if (showDrawer) {
                             AppDrawer(
                                 currentRoute = currentRoute,
                                 username = "用户",
@@ -67,9 +91,11 @@ class MainActivity : ComponentActivity() {
                                 }
                             )
                         }
-                    ) {
-                        Scaffold(
-                            topBar = {
+                    }
+                ) {
+                    Scaffold(
+                        topBar = {
+                            if (showDrawer) {
                                 TopAppBar(
                                     title = { Text(getTitle(currentRoute)) },
                                     navigationIcon = {
@@ -79,14 +105,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 )
                             }
-                        ) { padding ->
-                            Box(modifier = Modifier.padding(padding)) {
-                                AppNavGraph(navController = navController, startDestination = startDestination)
-                            }
+                        }
+                    ) { padding ->
+                        Box(modifier = Modifier.padding(padding)) {
+                            AppNavGraph(navController = navController, startDestination = startDestination)
                         }
                     }
-                } else {
-                    AppNavGraph(navController = navController, startDestination = startDestination)
                 }
             }
         }

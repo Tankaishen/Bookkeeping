@@ -1,5 +1,6 @@
 package com.bookkeeping.app.di
 
+import com.bookkeeping.app.BuildConfig
 import com.bookkeeping.app.data.remote.api.*
 import com.bookkeeping.app.data.remote.interceptor.AuthInterceptor
 import com.bookkeeping.app.data.remote.interceptor.TokenRefreshInterceptor
@@ -27,15 +28,24 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(authInterceptor: AuthInterceptor, tokenRefreshInterceptor: TokenRefreshInterceptor): OkHttpClient =
-        OkHttpClient.Builder()
+    fun provideOkHttpClient(authInterceptor: AuthInterceptor, tokenRefreshInterceptor: TokenRefreshInterceptor): OkHttpClient {
+        val builder = OkHttpClient.Builder()
             .addInterceptor(authInterceptor)
             .addInterceptor(tokenRefreshInterceptor)
-            .addInterceptor(HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BODY })
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
-            .build()
+
+        // Only log full HTTP bodies in debug builds; BODY-level logging would
+        // leak passwords and Bearer tokens in release builds.
+        if (BuildConfig.DEBUG) {
+            builder.addInterceptor(
+                HttpLoggingInterceptor().apply { level = HttpLoggingInterceptor.Level.BODY }
+            )
+        }
+
+        return builder.build()
+    }
 
     @Provides
     @Singleton

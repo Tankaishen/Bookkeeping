@@ -3,6 +3,7 @@ package com.bookkeeping.app.data.remote.interceptor
 import com.bookkeeping.app.data.remote.dto.ApiResponse
 import com.bookkeeping.app.data.remote.dto.RefreshRequest
 import com.bookkeeping.app.data.remote.dto.TokenResponse
+import com.bookkeeping.app.util.AuthEventManager
 import com.bookkeeping.app.util.TokenManager
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -29,21 +30,38 @@ class TokenRefreshInterceptor @Inject constructor(
 
         val refreshToken = tokenManager.refreshToken ?: return response
 
+        var refreshSucceeded = false
         runBlocking {
             mutex.withLock {
                 val currentToken = tokenManager.accessToken
                 val requestToken = chain.request().header("Authorization")?.removePrefix("Bearer ")
                 if (currentToken != requestToken) {
-                    response.close()
+                    // A concurrent request already refreshed the token; treat as success
+                    // so we retry below with the fresh token.
+                    refreshSucceeded = true
                     return@runBlocking
                 }
-                val success = refreshTokens(chain, refreshToken)
-                if (!success) tokenManager.clearTokens()
+                refreshSucceeded = refreshTokens(chain, refreshToken)
+                if (!refreshSucceeded) {
+                    tokenManager.clearTokens()
+                    // Notify the UI layer to redirect to the login screen.
+                    AuthEventManager.emitLogout()
+                }
             }
         }
 
+        val newToken = tokenManager.accessToken
+        if (!refreshSucceeded || newToken == null) {
+            // Refresh failed: hand the original 401 response back to the caller
+            // WITHOUT closing it, so Retrofit can read the error body normally.
+            // Closing it here and then returning it caused an IOException
+            // ("closed") downstream.
+            return response
+        }
+
+        // Refresh succeeded: discard the stale 401 response and retry the
+        // original request with the fresh access token.
         response.close()
-        val newToken = tokenManager.accessToken ?: return response
         val newRequest = chain.request().newBuilder()
             .header("Authorization", "Bearer $newToken")
             .build()
@@ -71,7 +89,10 @@ class TokenRefreshInterceptor @Inject constructor(
                     tokenManager.refreshToken = apiResponse.data.refresh_token
                     true
                 } else false
-            } else false
+            } else {
+                refreshResponse.close()
+                false
+            }
         } catch (e: Exception) {
             false
         }
