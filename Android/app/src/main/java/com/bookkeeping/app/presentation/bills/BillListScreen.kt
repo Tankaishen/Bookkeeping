@@ -1,5 +1,6 @@
 package com.bookkeeping.app.presentation.bills
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -131,8 +132,9 @@ fun BillListItem(bill: Bill, onClick: () -> Unit) {
         trailingContent = {
             AmountText(amount = bill.amount, type = bill.type)
         },
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick),
         colors = ListItemDefaults.colors()
     )
-    // Make clickable via Surface
 }
