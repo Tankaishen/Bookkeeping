@@ -53,6 +53,10 @@ fun AppNavGraph(navController: NavHostController, startDestination: String) {
         composable(Routes.CATEGORIES) { CategoryScreen() }
         composable(Routes.LEDGERS) { LedgerScreen() }
         composable(Routes.TRASH) { TrashScreen() }
-        composable(Routes.SETTINGS) { SettingsScreen() }
+        composable(Routes.SETTINGS) {
+            SettingsScreen(
+                onLogout = { navController.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } } }
+            )
+        }
     }
 }
