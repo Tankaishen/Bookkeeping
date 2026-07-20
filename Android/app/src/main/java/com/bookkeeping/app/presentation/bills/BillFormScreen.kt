@@ -25,10 +25,6 @@ fun BillFormScreen(
         if (uiState.isSaved) onSaved()
     }
 
-    LaunchedEffect(uiState.error) {
-        uiState.error?.let { /* Snackbar handled by parent */ }
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()

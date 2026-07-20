@@ -44,6 +44,7 @@ class BillFormViewModel @Inject constructor(
 
     private val billId: Long? = savedStateHandle.get<Long>("billId")?.takeIf { it > 0 }
     private val ledgerId: Long = 1L
+    private var loadedBill: Bill? = null
 
     private val _uiState = MutableStateFlow(BillFormUiState(isEdit = billId != null))
     val uiState: StateFlow<BillFormUiState> = _uiState.asStateFlow()
@@ -69,6 +70,7 @@ class BillFormViewModel @Inject constructor(
             when (val result = billRepository.getBill(ledgerId, id)) {
                 is Result.Success -> {
                     val bill = result.data
+                    loadedBill = bill
                     _uiState.value = _uiState.value.copy(
                         type = bill.type,
                         amount = bill.amount.toString(),
@@ -120,6 +122,7 @@ class BillFormViewModel @Inject constructor(
             version = state.version,
             source = "manual",
             createdAt = null,
+            attachments = loadedBill?.attachments ?: emptyList(),
             transfer = if (state.type == "transfer") TransferInfo(
                 fromAccount = state.fromAccount.ifBlank { null },
                 toAccount = state.toAccount.ifBlank { null },

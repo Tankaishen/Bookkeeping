@@ -92,6 +92,7 @@ class BillListViewModel @Inject constructor(
 
     fun loadMore() {
         if (_uiState.value.hasMore && !_uiState.value.isLoading) {
+            _uiState.value = _uiState.value.copy(isLoading = true)
             loadBills(refresh = false)
         }
     }
