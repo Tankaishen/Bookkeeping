@@ -1,0 +1,36 @@
+# Dependencies
+web/node_modules/
+
+# Build output
+web/dist/
+server/bookkeeping.exe
+server/bookkeeping.exe~
+server/bookkeeping
+
+# npm cache
+UsersTankaishen.npm_cache/
+web/UsersTankaishen.npm_cache/
+
+# Uploads (runtime data)
+server/uploads/
+
+# Superpowers / AI tooling specs
+docs/superpowers/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.*
+
+# Docker volumes (local)
+mysql-data/
+uploads-data/
