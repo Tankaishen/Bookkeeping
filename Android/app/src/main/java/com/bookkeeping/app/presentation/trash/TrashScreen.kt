@@ -15,6 +15,7 @@ import com.bookkeeping.app.presentation.components.AmountText
 import com.bookkeeping.app.presentation.components.ErrorBanner
 import com.bookkeeping.app.presentation.components.LoadingIndicator
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TrashScreen(viewModel: TrashViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()

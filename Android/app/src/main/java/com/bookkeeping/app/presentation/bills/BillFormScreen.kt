@@ -32,7 +32,7 @@ fun BillFormScreen(
             .padding(16.dp)
     ) {
         // Type selector
-        SegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             SegmentedButton(
                 selected = uiState.type == "expense",
                 onClick = { viewModel.onTypeChange("expense") },
