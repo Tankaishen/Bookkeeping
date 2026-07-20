@@ -1,0 +1,76 @@
+package com.bookkeeping.app.presentation.categories
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.bookkeeping.app.domain.model.Category
+import com.bookkeeping.app.domain.model.Result
+import com.bookkeeping.app.domain.repository.CategoryRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class CategoryUiState(
+    val categories: List<Category> = emptyList(),
+    val isLoading: Boolean = false,
+    val error: String? = null,
+    val selectedType: String = "expense",
+    val expandedIds: Set<Long> = emptySet()
+)
+
+@HiltViewModel
+class CategoryViewModel @Inject constructor(
+    private val categoryRepository: CategoryRepository
+) : ViewModel() {
+
+    private val ledgerId: Long = 1L
+    private val _uiState = MutableStateFlow(CategoryUiState())
+    val uiState: StateFlow<CategoryUiState> = _uiState.asStateFlow()
+
+    init { loadCategories() }
+
+    fun loadCategories() {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isLoading = true)
+            when (val result = categoryRepository.getCategories(ledgerId, _uiState.value.selectedType)) {
+                is Result.Success -> _uiState.value = _uiState.value.copy(categories = result.data, isLoading = false)
+                is Result.Error -> _uiState.value = _uiState.value.copy(isLoading = false, error = "加载失败")
+                is Result.Loading -> {}
+            }
+        }
+    }
+
+    fun setType(type: String) {
+        _uiState.value = _uiState.value.copy(selectedType = type)
+        loadCategories()
+    }
+
+    fun toggleExpand(id: Long) {
+        val current = _uiState.value.expandedIds
+        _uiState.value = _uiState.value.copy(
+            expandedIds = if (current.contains(id)) current - id else current + id
+        )
+    }
+
+    fun deleteCategory(id: Long) {
+        viewModelScope.launch {
+            when (categoryRepository.deleteCategory(ledgerId, id)) {
+                is Result.Success -> loadCategories()
+                is Result.Error -> _uiState.value = _uiState.value.copy(error = "删除失败，可能存在子分类或关联账单")
+                is Result.Loading -> {}
+            }
+        }
+    }
+
+    fun createCategory(name: String, parentId: Long?) {
+        viewModelScope.launch {
+            when (categoryRepository.createCategory(ledgerId, name, _uiState.value.selectedType, parentId, null)) {
+                is Result.Success -> loadCategories()
+                is Result.Error -> _uiState.value = _uiState.value.copy(error = "创建失败")
+                is Result.Loading -> {}
+            }
+        }
+    }
+}
