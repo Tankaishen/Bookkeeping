@@ -10,7 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onLogout: () -> Unit = {}, viewModel: SettingsViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()
     var showPasswordDialog by remember { mutableStateOf(false) }
     var serverUrl by remember { mutableStateOf(uiState.serverUrl) }
@@ -18,6 +18,10 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
     val snackbarHostState = remember { SnackbarHostState() }
     LaunchedEffect(uiState.message) {
         uiState.message?.let { snackbarHostState.showSnackbar(it); viewModel.clearMessage() }
+    }
+
+    LaunchedEffect(uiState.isLoggedOut) {
+        if (uiState.isLoggedOut) onLogout()
     }
 
     Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { padding ->
@@ -97,7 +101,7 @@ fun SettingsScreen(viewModel: SettingsViewModel = hiltViewModel()) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.changePassword(oldPwd, newPwd); showPasswordDialog = false }) { Text("确认") }
+                TextButton(onClick = { viewModel.changePassword(oldPwd, newPwd); showPasswordDialog = false }, enabled = oldPwd.isNotBlank() && newPwd.isNotBlank()) { Text("确认") }
             },
             dismissButton = { TextButton(onClick = { showPasswordDialog = false }) { Text("取消") } }
         )

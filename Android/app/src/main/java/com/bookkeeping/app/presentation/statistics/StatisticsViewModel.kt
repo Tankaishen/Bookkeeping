@@ -47,8 +47,12 @@ class StatisticsViewModel @Inject constructor(
             val compareResult = getStatisticsUseCase.getCompare(ledgerId, state.startDate, state.endDate)
             val topResult = getStatisticsUseCase.getTop(ledgerId, state.startDate, state.endDate, state.type)
 
+            val allFailed = listOf(summaryResult, categoryResult, trendResult, compareResult, topResult)
+                .all { it is Result.Error }
+
             _uiState.value = _uiState.value.copy(
                 isLoading = false,
+                error = if (allFailed) "加载统计数据失败" else null,
                 summary = (summaryResult as? Result.Success)?.data,
                 categoryStats = (categoryResult as? Result.Success)?.data ?: emptyList(),
                 trend = (trendResult as? Result.Success)?.data ?: emptyList(),

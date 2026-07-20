@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bookkeeping.app.presentation.components.ErrorBanner
 import com.bookkeeping.app.presentation.components.LoadingIndicator
 
 @Composable
@@ -28,27 +29,31 @@ fun LedgerScreen(viewModel: LedgerViewModel = hiltViewModel()) {
             }
         }
     ) { padding ->
-        when {
-            uiState.isLoading -> LoadingIndicator(modifier = Modifier.padding(padding))
-            else -> {
-                LazyColumn(modifier = Modifier.padding(padding).fillMaxSize()) {
-                    items(uiState.ledgers) { ledger ->
-                        ListItem(
-                            headlineContent = { Text(ledger.name) },
-                            supportingContent = { Text(if (ledger.type == "personal") "个人账本" else "共享账本") },
-                            leadingContent = {
-                                if (ledger.id == uiState.currentLedgerId) {
-                                    Icon(Icons.Default.Check, "当前", tint = MaterialTheme.colorScheme.primary)
-                                }
-                            },
-                            trailingContent = {
-                                IconButton(onClick = { viewModel.deleteLedger(ledger.id) }) {
-                                    Icon(Icons.Default.Delete, "删除", tint = MaterialTheme.colorScheme.error)
-                                }
-                            },
-                            modifier = Modifier.clickable { viewModel.switchLedger(ledger.id) }
-                        )
-                        HorizontalDivider()
+        Column(modifier = Modifier.padding(padding)) {
+            uiState.error?.let { ErrorBanner(message = it) }
+
+            when {
+                uiState.isLoading -> LoadingIndicator()
+                else -> {
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(uiState.ledgers) { ledger ->
+                            ListItem(
+                                headlineContent = { Text(ledger.name) },
+                                supportingContent = { Text(if (ledger.type == "personal") "个人账本" else "共享账本") },
+                                leadingContent = {
+                                    if (ledger.id == uiState.currentLedgerId) {
+                                        Icon(Icons.Default.Check, "当前", tint = MaterialTheme.colorScheme.primary)
+                                    }
+                                },
+                                trailingContent = {
+                                    IconButton(onClick = { viewModel.deleteLedger(ledger.id) }) {
+                                        Icon(Icons.Default.Delete, "删除", tint = MaterialTheme.colorScheme.error)
+                                    }
+                                },
+                                modifier = Modifier.clickable { viewModel.switchLedger(ledger.id) }
+                            )
+                            HorizontalDivider()
+                        }
                     }
                 }
             }
@@ -72,7 +77,7 @@ fun LedgerScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.createLedger(name, type); showCreateDialog = false }) { Text("创建") }
+                TextButton(onClick = { viewModel.createLedger(name, type); showCreateDialog = false }, enabled = name.isNotBlank()) { Text("创建") }
             },
             dismissButton = { TextButton(onClick = { showCreateDialog = false }) { Text("取消") } }
         )

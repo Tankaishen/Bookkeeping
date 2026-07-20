@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bookkeeping.app.presentation.components.AmountText
+import com.bookkeeping.app.presentation.components.ErrorBanner
 import com.bookkeeping.app.presentation.components.LoadingIndicator
 
 @Composable
@@ -31,29 +32,33 @@ fun TrashScreen(viewModel: TrashViewModel = hiltViewModel()) {
             )
         }
     ) { padding ->
-        when {
-            uiState.isLoading -> LoadingIndicator(modifier = Modifier.padding(padding))
-            uiState.bills.isEmpty() -> {
-                Box(modifier = Modifier.padding(padding).fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
-                    Text("回收站为空", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Column(modifier = Modifier.padding(padding)) {
+            uiState.error?.let { ErrorBanner(message = it) }
+
+            when {
+                uiState.isLoading -> LoadingIndicator()
+                uiState.bills.isEmpty() -> {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                        Text("回收站为空", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
-            }
-            else -> {
-                LazyColumn(modifier = Modifier.padding(padding).fillMaxSize()) {
-                    items(uiState.bills) { bill ->
-                        ListItem(
-                            headlineContent = { Text(bill.categoryName ?: bill.type) },
-                            supportingContent = { Text(bill.date) },
-                            trailingContent = {
-                                Row {
-                                    AmountText(amount = bill.amount, type = bill.type)
-                                    IconButton(onClick = { viewModel.restore(bill.id) }) {
-                                        Icon(Icons.Default.Restore, "恢复")
+                else -> {
+                    LazyColumn(modifier = Modifier.fillMaxSize()) {
+                        items(uiState.bills) { bill ->
+                            ListItem(
+                                headlineContent = { Text(bill.categoryName ?: bill.type) },
+                                supportingContent = { Text(bill.date) },
+                                trailingContent = {
+                                    Row {
+                                        AmountText(amount = bill.amount, type = bill.type)
+                                        IconButton(onClick = { viewModel.restore(bill.id) }) {
+                                            Icon(Icons.Default.Restore, "恢复")
+                                        }
                                     }
                                 }
-                            }
-                        )
-                        HorizontalDivider()
+                            )
+                            HorizontalDivider()
+                        }
                     }
                 }
             }

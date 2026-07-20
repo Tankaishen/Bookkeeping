@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.bookkeeping.app.domain.model.Category
+import com.bookkeeping.app.presentation.components.ErrorBanner
 import com.bookkeeping.app.presentation.components.LoadingIndicator
 
 @Composable
@@ -36,6 +37,8 @@ fun CategoryScreen(viewModel: CategoryViewModel = hiltViewModel()) {
                 Tab(selected = uiState.selectedType == "expense", onClick = { viewModel.setType("expense") }, text = { Text("支出") })
                 Tab(selected = uiState.selectedType == "income", onClick = { viewModel.setType("income") }, text = { Text("收入") })
             }
+
+            uiState.error?.let { ErrorBanner(message = it) }
 
             when {
                 uiState.isLoading -> LoadingIndicator()
@@ -83,7 +86,7 @@ fun CategoryScreen(viewModel: CategoryViewModel = hiltViewModel()) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("分类名称") })
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.createCategory(name, null); showAddDialog = false }) { Text("创建") }
+                TextButton(onClick = { viewModel.createCategory(name, null); showAddDialog = false }, enabled = name.isNotBlank()) { Text("创建") }
             },
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("取消") } }
         )
