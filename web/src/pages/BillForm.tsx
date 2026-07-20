@@ -19,7 +19,7 @@ import { InboxOutlined } from '@ant-design/icons';
 import type { UploadFile } from 'antd/es/upload';
 import dayjs from 'dayjs';
 import { useLedgerStore } from '../stores/ledger';
-import { createBill, getBill, updateBill, uploadAttachment } from '../api/bill';
+import { createBill, getBill, updateBill, uploadAttachment, deleteAttachment } from '../api/bill';
 import { getCategoryTree } from '../api/category';
 import type { Category } from '../types';
 
@@ -54,6 +54,7 @@ const BillForm = () => {
   const [categoryOptions, setCategoryOptions] = useState<CascaderOption[]>([]);
   const [version, setVersion] = useState(0);
   const [fileList, setFileList] = useState<UploadFile[]>([]);
+  const [originalAttachIds, setOriginalAttachIds] = useState<number[]>([]);
 
   // Load category tree when type changes
   useEffect(() => {
@@ -92,6 +93,7 @@ const BillForm = () => {
           exchange_rate: bill.transfer?.exchange_rate,
         });
         if (bill.attachments && bill.attachments.length > 0) {
+          setOriginalAttachIds(bill.attachments.map((att) => att.id));
           setFileList(
             bill.attachments.map((att) => ({
               uid: String(att.id),
@@ -140,6 +142,16 @@ const BillForm = () => {
       if (isEdit && id) {
         await updateBill(currentLedger.id, Number(id), { ...payload, version });
         billId = Number(id);
+
+        // Delete attachments that were removed during editing
+        const remainingIds = fileList
+          .map((f) => Number(f.uid))
+          .filter((uid) => !isNaN(uid));
+        const removedIds = originalAttachIds.filter((oid) => !remainingIds.includes(oid));
+        for (const attachId of removedIds) {
+          await deleteAttachment(currentLedger.id, billId, attachId);
+        }
+
         message.success('更新成功');
       } else {
         const { data } = await createBill(currentLedger.id, payload);

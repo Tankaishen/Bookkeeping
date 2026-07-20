@@ -25,6 +25,7 @@ type StatQuery struct {
 	Currency    string `form:"currency"`
 	Granularity string `form:"granularity"`
 	Limit       int    `form:"limit"`
+	Level       int    `form:"level"`
 }
 
 // SummaryResult holds the summary statistics response.
@@ -66,19 +67,19 @@ type TopResult struct {
 // baseQuery builds a filtered query for bills in the given ledger.
 // GORM's default scope automatically excludes soft-deleted records (deleted_at IS NULL).
 func (s *Service) baseQuery(ledgerID uint, q StatQuery) *gorm.DB {
-	query := s.db.Model(&models.Bill{}).Where("ledger_id = ?", ledgerID)
+	query := s.db.Model(&models.Bill{}).Where("bills.ledger_id = ?", ledgerID)
 
 	if q.StartDate != "" {
-		query = query.Where("bill_date >= ?", q.StartDate)
+		query = query.Where("bills.bill_date >= ?", q.StartDate)
 	}
 	if q.EndDate != "" {
-		query = query.Where("bill_date <= ?", q.EndDate)
+		query = query.Where("bills.bill_date <= ?", q.EndDate)
 	}
 	if q.Type != "" {
-		query = query.Where("type = ?", q.Type)
+		query = query.Where("bills.type = ?", q.Type)
 	}
 	if q.Currency != "" {
-		query = query.Where("currency = ?", q.Currency)
+		query = query.Where("bills.currency = ?", q.Currency)
 	}
 
 	return query
@@ -120,21 +121,54 @@ func (s *Service) Summary(userID, ledgerID uint, q StatQuery) (*SummaryResult, e
 	return &result, nil
 }
 
-// ByCategory returns spending/income grouped by category with percentages.
+// ByCategory returns spending grouped by category with percentages.
+// Supports hierarchical rollup via q.Level (same logic as Top).
 func (s *Service) ByCategory(userID, ledgerID uint, q StatQuery) ([]CategoryResult, error) {
 	if err := s.checkMembership(ledgerID, userID); err != nil {
 		return nil, err
 	}
 
 	query := s.baseQuery(ledgerID, q)
+	results := make([]CategoryResult, 0)
 
-	var results []CategoryResult
-	err := query.
-		Select("bills.category_id, COALESCE(categories.name, '') as category_name, SUM(bills.amount) as total").
-		Joins("LEFT JOIN categories ON categories.id = bills.category_id").
-		Group("bills.category_id, categories.name").
-		Order("total DESC").
-		Scan(&results).Error
+	var err error
+	switch q.Level {
+	case 1:
+		err = query.
+			Select("CASE c1.level WHEN 1 THEN c1.id WHEN 2 THEN c2.id ELSE c3.id END as category_id, CASE c1.level WHEN 1 THEN c1.name WHEN 2 THEN c2.name ELSE c3.name END as category_name, SUM(bills.amount) as total").
+			Joins("LEFT JOIN categories c1 ON c1.id = bills.category_id").
+			Joins("LEFT JOIN categories c2 ON c2.id = c1.parent_id").
+			Joins("LEFT JOIN categories c3 ON c3.id = c2.parent_id").
+			Where("bills.category_id IS NOT NULL").
+			Group("category_id, category_name").
+			Order("total DESC").
+			Scan(&results).Error
+	case 2:
+		err = query.
+			Select("CASE c1.level WHEN 2 THEN c1.id ELSE c2.id END as category_id, CASE c1.level WHEN 2 THEN c1.name ELSE c2.name END as category_name, SUM(bills.amount) as total").
+			Joins("LEFT JOIN categories c1 ON c1.id = bills.category_id").
+			Joins("LEFT JOIN categories c2 ON c2.id = c1.parent_id").
+			Where("bills.category_id IS NOT NULL").
+			Where("c1.level >= 2").
+			Group("category_id, category_name").
+			Order("total DESC").
+			Scan(&results).Error
+	case 3:
+		err = query.
+			Select("bills.category_id as category_id, COALESCE(categories.name, '') as category_name, SUM(bills.amount) as total").
+			Joins("LEFT JOIN categories ON categories.id = bills.category_id").
+			Where("categories.level = 3").
+			Group("bills.category_id, categories.name").
+			Order("total DESC").
+			Scan(&results).Error
+	default:
+		err = query.
+			Select("bills.category_id, COALESCE(categories.name, '') as category_name, SUM(bills.amount) as total").
+			Joins("LEFT JOIN categories ON categories.id = bills.category_id").
+			Group("bills.category_id, categories.name").
+			Order("total DESC").
+			Scan(&results).Error
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -201,6 +235,10 @@ func (s *Service) Compare(userID, ledgerID uint, q StatQuery) ([]CompareResult, 
 }
 
 // Top returns the top N categories by total amount.
+// When level is specified, expenses are rolled up to the requested hierarchy level:
+//   - Level 1: all expenses grouped by their top-level ancestor category
+//   - Level 2: expenses at level 2+3 grouped by their level-2 ancestor
+//   - Level 3: only expenses directly tagged at level 3
 func (s *Service) Top(userID, ledgerID uint, q StatQuery) ([]TopResult, error) {
 	if err := s.checkMembership(ledgerID, userID); err != nil {
 		return nil, err
@@ -212,15 +250,60 @@ func (s *Service) Top(userID, ledgerID uint, q StatQuery) ([]TopResult, error) {
 	}
 
 	query := s.baseQuery(ledgerID, q)
+	results := make([]TopResult, 0)
 
-	var results []TopResult
-	err := query.
-		Select("bills.category_id, COALESCE(categories.name, '') as category_name, SUM(bills.amount) as total").
-		Joins("LEFT JOIN categories ON categories.id = bills.category_id").
-		Group("bills.category_id, categories.name").
-		Order("total DESC").
-		Limit(limit).
-		Scan(&results).Error
+	var err error
+	switch q.Level {
+	case 1:
+		// Roll up all expenses to their level-1 ancestor.
+		// c1 = the bill's direct category
+		// c2 = c1's parent
+		// c3 = c2's parent (grandparent of c1)
+		err = query.
+			Select("CASE c1.level WHEN 1 THEN c1.id WHEN 2 THEN c2.id ELSE c3.id END as category_id, CASE c1.level WHEN 1 THEN c1.name WHEN 2 THEN c2.name ELSE c3.name END as category_name, SUM(bills.amount) as total").
+			Joins("LEFT JOIN categories c1 ON c1.id = bills.category_id").
+			Joins("LEFT JOIN categories c2 ON c2.id = c1.parent_id").
+			Joins("LEFT JOIN categories c3 ON c3.id = c2.parent_id").
+			Where("bills.category_id IS NOT NULL").
+			Group("category_id, category_name").
+			Order("total DESC").
+			Limit(limit).
+			Scan(&results).Error
+	case 2:
+		// Roll up level 2+3 expenses to their level-2 ancestor.
+		// c1 = the bill's direct category
+		// c2 = c1's parent
+		err = query.
+			Select("CASE c1.level WHEN 2 THEN c1.id ELSE c2.id END as category_id, CASE c1.level WHEN 2 THEN c1.name ELSE c2.name END as category_name, SUM(bills.amount) as total").
+			Joins("LEFT JOIN categories c1 ON c1.id = bills.category_id").
+			Joins("LEFT JOIN categories c2 ON c2.id = c1.parent_id").
+			Where("bills.category_id IS NOT NULL").
+			Where("c1.level >= 2").
+			Group("category_id, category_name").
+			Order("total DESC").
+			Limit(limit).
+			Scan(&results).Error
+	case 3:
+		// Only expenses directly tagged at level 3.
+		err = query.
+			Select("bills.category_id as category_id, COALESCE(categories.name, '') as category_name, SUM(bills.amount) as total").
+			Joins("LEFT JOIN categories ON categories.id = bills.category_id").
+			Where("categories.level = 3").
+			Group("bills.category_id, categories.name").
+			Order("total DESC").
+			Limit(limit).
+			Scan(&results).Error
+	default:
+		// No level filter: group by the bill's direct category.
+		err = query.
+			Select("bills.category_id, COALESCE(categories.name, '') as category_name, SUM(bills.amount) as total").
+			Joins("LEFT JOIN categories ON categories.id = bills.category_id").
+			Group("bills.category_id, categories.name").
+			Order("total DESC").
+			Limit(limit).
+			Scan(&results).Error
+	}
+
 	if err != nil {
 		return nil, err
 	}

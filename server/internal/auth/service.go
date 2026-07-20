@@ -580,6 +580,7 @@ func (s *Service) createDefaultLedger(tx *gorm.DB, userID uint) error {
 		LedgerID: ledger.ID,
 		UserID:   userID,
 		Role:     "admin",
+		JoinedAt: time.Now(),
 	}
 	if err := s.repo.CreateLedgerMemberTx(tx, member); err != nil {
 		return err

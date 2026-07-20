@@ -1,0 +1,10 @@
+web/node_modules
+web/dist
+web/UsersTankaishen.npm_cache
+server/bookkeeping.exe
+server/bookkeeping.exe~
+server/uploads
+UsersTankaishen.npm_cache
+docs
+.git
+*.md

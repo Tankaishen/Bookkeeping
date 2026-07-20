@@ -33,6 +33,8 @@ const Statistics = () => {
     dayjs().endOf('month'),
   ]);
   const [granularity, setGranularity] = useState('day');
+  const [topLevel, setTopLevel] = useState(1);
+  const [categoryLevel, setCategoryLevel] = useState(1);
   const [loading, setLoading] = useState(false);
 
   const [summary, setSummary] = useState<SummaryResponse | null>(null);
@@ -54,10 +56,10 @@ const Statistics = () => {
       const [summaryRes, categoryRes, trendRes, compareRes, topRes] =
         await Promise.all([
           getSummary(currentLedger.id, params),
-          getByCategory(currentLedger.id, params),
+          getByCategory(currentLedger.id, { ...params, type: 'expense', level: categoryLevel }),
           getTrend(currentLedger.id, { ...params, granularity }),
           getCompare(currentLedger.id, params),
-          getTop(currentLedger.id, { ...params, limit: 10 }),
+          getTop(currentLedger.id, { ...params, type: 'expense', level: topLevel, limit: 10 }),
         ]);
 
       setSummary(summaryRes.data.data);
@@ -70,7 +72,7 @@ const Statistics = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentLedger, dateRange, granularity]);
+  }, [currentLedger, dateRange, granularity, topLevel, categoryLevel]);
 
   useEffect(() => {
     fetchData();
@@ -103,7 +105,7 @@ const Statistics = () => {
 
         <Col span={12}>
           <Card title="分类统计">
-            <CategoryPie data={categoryData} />
+            <CategoryPie data={categoryData} level={categoryLevel} onLevelChange={setCategoryLevel} />
           </Card>
         </Col>
 
@@ -125,7 +127,7 @@ const Statistics = () => {
 
         <Col span={12}>
           <Card title="支出排行">
-            <TopRank data={topData} />
+            <TopRank data={topData} level={topLevel} onLevelChange={setTopLevel} />
           </Card>
         </Col>
       </Row>

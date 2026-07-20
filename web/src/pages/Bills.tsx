@@ -51,7 +51,7 @@ const Bills = () => {
       if (keyword.trim()) params.keyword = keyword.trim();
 
       const { data } = await listBills(currentLedger.id, params);
-      setBills(data.data.bills || []);
+      setBills(data.data.items || []);
       setTotal(data.data.total || 0);
     } catch {
       message.error('获取账单列表失败');

@@ -15,6 +15,7 @@ export interface StatisticsParams {
   currency?: string;
   granularity?: string;
   limit?: number;
+  level?: number;
 }
 
 export function getSummary(ledgerId: number, params?: StatisticsParams) {

@@ -36,7 +36,7 @@ const Trash = () => {
     setLoading(true);
     try {
       const { data } = await listTrash(currentLedger.id, { page, page_size: pageSize });
-      setBills(data.data.bills || []);
+      setBills(data.data.items || []);
       setTotal(data.data.total || 0);
     } catch {
       message.error('获取回收站列表失败');

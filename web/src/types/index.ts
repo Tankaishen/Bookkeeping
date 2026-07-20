@@ -100,10 +100,10 @@ export interface Bill {
 }
 
 export interface BillListResponse {
-  bills: Bill[];
+  items: Bill[];
   total: number;
   page: number;
-  pages: number;
+  page_size: number;
 }
 
 // Statistics types

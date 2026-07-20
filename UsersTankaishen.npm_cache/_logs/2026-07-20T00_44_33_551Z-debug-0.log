@@ -1,0 +1,36 @@
+0 verbose cli C:\Program Files\nodejs\node.exe C:\Program Files\nodejs\node_modules\npm\bin\npm-cli.js
+1 info using npm@11.16.0
+2 info using node@v24.18.0
+3 silly config load:file:C:\Program Files\nodejs\node_modules\npm\npmrc
+4 silly config load:file:C:\Users\Tankaishen\Desktop\order\.npmrc
+5 silly config load:file:C:\Users\Tankaishen\.npmrc
+6 silly config load:file:C:\Program Files\nodejs\node_global\etc\npmrc
+7 verbose title npm run build.
+8 verbose argv "run" "build."
+9 verbose logfile logs-max:10 dir:C:\Users\Tankaishen\Desktop\order\UsersTankaishen.npm_cache\_logs\2026-07-20T00_44_33_551Z-
+10 verbose logfile C:\Users\Tankaishen\Desktop\order\UsersTankaishen.npm_cache\_logs\2026-07-20T00_44_33_551Z-debug-0.log
+11 silly logfile done cleaning log files
+12 verbose stack Error: Could not read package.json: Error: ENOENT: no such file or directory, open 'C:\Users\Tankaishen\Desktop\order\package.json'
+12 verbose stack     at async open (node:internal/fs/promises:640:25)
+12 verbose stack     at async readFile (node:internal/fs/promises:1290:14)
+12 verbose stack     at async read (C:\Program Files\nodejs\node_modules\npm\node_modules\@npmcli\package-json\lib\read-package.js:9:18)
+12 verbose stack     at async PackageJson.load (C:\Program Files\nodejs\node_modules\npm\node_modules\@npmcli\package-json\lib\index.js:131:31)
+12 verbose stack     at async PackageJson.normalize (C:\Program Files\nodejs\node_modules\npm\node_modules\@npmcli\package-json\lib\index.js:117:5)
+12 verbose stack     at async #run (C:\Program Files\nodejs\node_modules\npm\lib\commands\run.js:90:13)
+12 verbose stack     at async RunScript.exec (C:\Program Files\nodejs\node_modules\npm\lib\commands\run.js:44:7)
+12 verbose stack     at async Npm.exec (C:\Program Files\nodejs\node_modules\npm\lib\npm.js:193:9)
+12 verbose stack     at async module.exports (C:\Program Files\nodejs\node_modules\npm\lib\cli\entry.js:67:5)
+13 error code ENOENT
+14 error syscall open
+15 error path C:\Users\Tankaishen\Desktop\order\package.json
+16 error errno -4058
+17 error enoent Could not read package.json: Error: ENOENT: no such file or directory, open 'C:\Users\Tankaishen\Desktop\order\package.json'
+18 error enoent This is related to npm not being able to find a file.
+18 error enoent
+19 verbose cwd C:\Users\Tankaishen\Desktop\order
+20 verbose os Windows_NT 10.0.19045
+21 verbose node v24.18.0
+22 verbose npm  v11.16.0
+23 verbose exit -4058
+24 verbose code -4058
+25 error A complete log of this run can be found in: C:\Users\Tankaishen\Desktop\order\UsersTankaishen.npm_cache\_logs\2026-07-20T00_44_33_551Z-debug-0.log

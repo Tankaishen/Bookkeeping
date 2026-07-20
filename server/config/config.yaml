@@ -1,13 +1,13 @@
 server:
   port: 8080
-  mode: debug
-  debug: true
+  mode: release
+  debug: false
 
 database:
-  host: localhost
+  host: 127.0.0.1
   port: 3306
   user: root
-  password: ""
+  password: "root123"
   dbname: bookkeeping
   charset: utf8mb4
 

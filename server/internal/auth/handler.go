@@ -2,6 +2,7 @@ package auth
 
 import (
 	"errors"
+	"log"
 
 	"bookkeeping/internal/common"
 
@@ -174,6 +175,7 @@ func handleServiceError(c *gin.Context, err error) {
 	case errors.Is(err, ErrOAuthFailed):
 		common.Error(c, 502, 502, err.Error())
 	default:
+		log.Printf("[ERROR] unhandled service error: %v", err)
 		common.ErrorInternal(c, "internal server error")
 	}
 }

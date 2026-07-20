@@ -3,11 +3,13 @@ package bill
 import (
 	"errors"
 	"fmt"
+	"log"
 	"strings"
 	"time"
 
 	"bookkeeping/internal/common"
 	"bookkeeping/internal/models"
+	"bookkeeping/pkg/storage"
 
 	"gorm.io/gorm"
 )
@@ -29,12 +31,13 @@ var (
 
 // Service handles bill business logic.
 type Service struct {
-	repo *Repository
+	repo    *Repository
+	storage *storage.Storage
 }
 
 // NewService creates a new bill Service.
-func NewService(repo *Repository) *Service {
-	return &Service{repo: repo}
+func NewService(repo *Repository, st *storage.Storage) *Service {
+	return &Service{repo: repo, storage: st}
 }
 
 // TransferInput holds the transfer details for a transfer-type bill.
@@ -357,10 +360,24 @@ func (s *Service) ListTrash(userID, ledgerID uint, page, pageSize int) (*ListRes
 }
 
 // EmptyTrash permanently deletes all soft-deleted bills in a ledger and logs
-// the operation.
+// the operation. Attachment files are removed from storage before DB records.
 func (s *Service) EmptyTrash(userID, ledgerID uint) error {
 	if err := s.repo.CheckMembership(ledgerID, userID); err != nil {
 		return err
+	}
+
+	// Collect attachment file URLs for all soft-deleted bills in this ledger.
+	var attachments []models.BillAttachment
+	s.repo.DB().
+		Joins("JOIN bills ON bills.id = bill_attachments.bill_id").
+		Where("bills.ledger_id = ? AND bills.deleted_at IS NOT NULL", ledgerID).
+		Find(&attachments)
+
+	// Delete files from storage (best-effort; log failures but continue).
+	for _, att := range attachments {
+		if err := s.storage.Delete(att.FileURL); err != nil {
+			log.Printf("[empty-trash] failed to delete file %s: %v", att.FileURL, err)
+		}
 	}
 
 	if err := s.repo.EmptyTrash(ledgerID); err != nil {

@@ -15,11 +15,14 @@ const CompareBar: React.FC<CompareBarProps> = ({ data }) => {
     },
     legend: {
       data: ['收入', '支出'],
+      top: 0,
+      left: 'center',
     },
     grid: {
       left: '3%',
       right: '4%',
       bottom: '3%',
+      top: 50,
       containLabel: true,
     },
     xAxis: {

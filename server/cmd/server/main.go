@@ -78,9 +78,15 @@ func main() {
 	categoryGroup := apiV1.Group("/ledgers/:ledgerId/categories")
 	category.RegisterRoutes(categoryGroup, categoryHandler, authMW)
 
+	// File storage (initialized before bill module so it can be injected)
+	st, err := storage.New(cfg.Storage)
+	if err != nil {
+		log.Fatalf("Failed to initialize storage: %v", err)
+	}
+
 	// Bill module
 	billRepo := bill.NewRepository(db)
-	billSvc := bill.NewService(billRepo)
+	billSvc := bill.NewService(billRepo, st)
 	billHandler := bill.NewHandler(billSvc)
 	billGroup := apiV1.Group("/ledgers/:ledgerId/bills")
 	bill.RegisterRoutes(billGroup, billHandler, authMW)
@@ -90,12 +96,6 @@ func main() {
 	statHandler := statistics.NewHandler(statSvc)
 	statGroup := apiV1.Group("/ledgers/:ledgerId/statistics")
 	statistics.RegisterRoutes(statGroup, statHandler, authMW)
-
-	// File storage
-	st, err := storage.New(cfg.Storage)
-	if err != nil {
-		log.Fatalf("Failed to initialize storage: %v", err)
-	}
 
 	// Bill attachment routes
 	billAttHandler := bill.NewAttachmentHandler(billRepo, st, int64(cfg.Storage.MaxSizeMB))
