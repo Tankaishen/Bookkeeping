@@ -1,9 +1,218 @@
 package com.bookkeeping.app.presentation.bills
 
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.bookkeeping.app.domain.model.Category
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun BillFormScreen(billId: Long?, onSaved: () -> Unit, onCancel: () -> Unit) {
-    Text("BillForm - TODO")
+fun BillFormScreen(
+    billId: Long?,
+    onSaved: () -> Unit,
+    onCancel: () -> Unit,
+    viewModel: BillFormViewModel = hiltViewModel()
+) {
+    val uiState by viewModel.uiState.collectAsState()
+    var showCategoryPicker by remember { mutableStateOf(false) }
+
+    LaunchedEffect(uiState.isSaved) {
+        if (uiState.isSaved) onSaved()
+    }
+
+    LaunchedEffect(uiState.error) {
+        uiState.error?.let { /* Snackbar handled by parent */ }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        // Type selector
+        SegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            SegmentedButton(
+                selected = uiState.type == "expense",
+                onClick = { viewModel.onTypeChange("expense") },
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3)
+            ) { Text("支出") }
+            SegmentedButton(
+                selected = uiState.type == "income",
+                onClick = { viewModel.onTypeChange("income") },
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3)
+            ) { Text("收入") }
+            SegmentedButton(
+                selected = uiState.type == "transfer",
+                onClick = { viewModel.onTypeChange("transfer") },
+                shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3)
+            ) { Text("转账") }
+        }
+
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Amount
+        OutlinedTextField(
+            value = uiState.amount,
+            onValueChange = viewModel::onAmountChange,
+            label = { Text("金额") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Category (not for transfer)
+        if (uiState.type != "transfer") {
+            OutlinedTextField(
+                value = uiState.categoryName ?: "",
+                onValueChange = {},
+                label = { Text("分类") },
+                readOnly = true,
+                modifier = Modifier.fillMaxWidth(),
+                trailingIcon = {
+                    TextButton(onClick = { showCategoryPicker = true }) { Text("选择") }
+                }
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+
+        // Date
+        OutlinedTextField(
+            value = uiState.date,
+            onValueChange = viewModel::onDateChange,
+            label = { Text("日期 (yyyy-MM-dd)") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Note
+        OutlinedTextField(
+            value = uiState.note,
+            onValueChange = viewModel::onNoteChange,
+            label = { Text("备注") },
+            modifier = Modifier.fillMaxWidth(),
+            maxLines = 3
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Currency
+        OutlinedTextField(
+            value = uiState.currency,
+            onValueChange = viewModel::onCurrencyChange,
+            label = { Text("币种") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+
+        // Transfer fields
+        if (uiState.type == "transfer") {
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = uiState.fromAccount,
+                onValueChange = viewModel::onFromAccountChange,
+                label = { Text("转出账户") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = uiState.toAccount,
+                onValueChange = viewModel::onToAccountChange,
+                label = { Text("转入账户") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            OutlinedTextField(
+                value = uiState.exchangeRate,
+                onValueChange = viewModel::onExchangeRateChange,
+                label = { Text("汇率（可选）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        if (uiState.error != null) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(text = uiState.error!!, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            OutlinedButton(
+                onClick = onCancel,
+                modifier = Modifier.weight(1f).height(48.dp)
+            ) { Text("取消") }
+            Button(
+                onClick = viewModel::save,
+                enabled = !uiState.isSaving,
+                modifier = Modifier.weight(1f).height(48.dp)
+            ) {
+                if (uiState.isSaving) CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                else Text(if (uiState.isEdit) "保存修改" else "记一笔")
+            }
+        }
+    }
+
+    // Category picker bottom sheet
+    if (showCategoryPicker) {
+        CategoryPickerSheet(
+            categories = uiState.categories.filter {
+                it.type == if (uiState.type == "income") "income" else "expense"
+            },
+            onSelect = { id, name ->
+                viewModel.onCategorySelect(id, name)
+                showCategoryPicker = false
+            },
+            onDismiss = { showCategoryPicker = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun CategoryPickerSheet(
+    categories: List<Category>,
+    onSelect: (Long, String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
+            Text("选择分类", style = MaterialTheme.typography.titleLarge)
+            Spacer(modifier = Modifier.height(16.dp))
+            categories.forEach { parent ->
+                Text(
+                    text = parent.name,
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+                parent.children.forEach { child ->
+                    if (child.children.isEmpty()) {
+                        TextButton(
+                            onClick = { onSelect(child.id, child.name) },
+                            modifier = Modifier.padding(start = 16.dp)
+                        ) { Text(child.name) }
+                    } else {
+                        child.children.forEach { leaf ->
+                            TextButton(
+                                onClick = { onSelect(leaf.id, "${child.name} > ${leaf.name}") },
+                                modifier = Modifier.padding(start = 32.dp)
+                            ) { Text(leaf.name) }
+                        }
+                    }
+                }
+            }
+            Spacer(modifier = Modifier.height(32.dp))
+        }
+    }
 }
