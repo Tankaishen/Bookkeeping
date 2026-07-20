@@ -26,6 +26,7 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler, authMW gin.HandlerFunc) {
 	{
 		r.GET("", h.GetTree)
 		r.POST("", h.Create)
+		r.POST("/batch", h.BatchCreate)
 		r.PUT("/:id", h.Update)
 		r.DELETE("/:id", h.Delete)
 	}
@@ -87,6 +88,35 @@ func (h *Handler) Create(c *gin.Context) {
 	}
 
 	common.Success(c, cat)
+}
+
+// BatchCreate handles batch category creation.
+func (h *Handler) BatchCreate(c *gin.Context) {
+	userID := common.GetUserID(c)
+	if userID == 0 {
+		common.ErrorUnauthorized(c, "unauthorized")
+		return
+	}
+
+	ledgerID, err := parseIDParam(c, "ledgerId")
+	if err != nil {
+		common.ErrorBadRequest(c, "invalid ledger id")
+		return
+	}
+
+	var items []BatchCreateCategoryItem
+	if err := c.ShouldBindJSON(&items); err != nil {
+		common.ErrorBadRequest(c, "invalid request body: "+err.Error())
+		return
+	}
+
+	cats, err := h.svc.BatchCreate(userID, ledgerID, items)
+	if err != nil {
+		handleServiceError(c, err)
+		return
+	}
+
+	common.Success(c, cats)
 }
 
 // Update modifies a category by ID.

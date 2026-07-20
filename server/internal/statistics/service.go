@@ -196,7 +196,7 @@ func (s *Service) Trend(userID, ledgerID uint, q StatQuery) ([]TrendResult, erro
 	format := dateFormat(q.Granularity)
 	query := s.baseQuery(ledgerID, q)
 
-	var results []TrendResult
+	results := make([]TrendResult, 0)
 	err := query.
 		Select("DATE_FORMAT(bill_date, '"+format+"') as period, "+
 			"COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) as income, "+
@@ -219,7 +219,7 @@ func (s *Service) Compare(userID, ledgerID uint, q StatQuery) ([]CompareResult, 
 
 	query := s.baseQuery(ledgerID, q)
 
-	var results []CompareResult
+	results := make([]CompareResult, 0)
 	err := query.
 		Select("DATE_FORMAT(bill_date, '%Y-%m') as month, "+
 			"COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) as income, "+

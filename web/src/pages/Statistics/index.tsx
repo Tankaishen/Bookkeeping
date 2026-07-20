@@ -63,10 +63,10 @@ const Statistics = () => {
         ]);
 
       setSummary(summaryRes.data.data);
-      setCategoryData(categoryRes.data.data);
-      setTrendData(trendRes.data.data);
-      setCompareData(compareRes.data.data);
-      setTopData(topRes.data.data);
+      setCategoryData(categoryRes.data.data || []);
+      setTrendData(trendRes.data.data || []);
+      setCompareData(compareRes.data.data || []);
+      setTopData(topRes.data.data || []);
     } catch {
       // silently handle errors
     } finally {

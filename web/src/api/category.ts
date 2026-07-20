@@ -11,6 +11,10 @@ export function createCategory(ledgerId: number, data: { name: string; icon?: st
   return client.post<ApiResponse<Category>>(`/ledgers/${ledgerId}/categories`, data);
 }
 
+export function batchCreateCategories(ledgerId: number, items: { name: string; icon?: string; parent_id?: number | null; type: string; sort_order?: number }[]) {
+  return client.post<ApiResponse<Category[]>>(`/ledgers/${ledgerId}/categories/batch`, items);
+}
+
 export function updateCategory(ledgerId: number, id: number, data: { name?: string; icon?: string; sort_order?: number }) {
   return client.put<ApiResponse<Category>>(`/ledgers/${ledgerId}/categories/${id}`, data);
 }

@@ -120,6 +120,86 @@ func (s *Service) Create(userID, ledgerID uint, input CreateCategoryInput) (*mod
 	return cat, nil
 }
 
+// BatchCreateCategoryItem holds a single item in a batch create request.
+type BatchCreateCategoryItem struct {
+	Name      string `json:"name" binding:"required"`
+	Type      string `json:"type" binding:"required"`
+	Icon      string `json:"icon"`
+	ParentID  *uint  `json:"parent_id"`
+	SortOrder int    `json:"sort_order"`
+}
+
+// BatchCreate validates and creates multiple categories at once.
+func (s *Service) BatchCreate(userID, ledgerID uint, items []BatchCreateCategoryItem) ([]*models.Category, error) {
+	if err := s.repo.CheckMembership(ledgerID, userID); err != nil {
+		return nil, err
+	}
+
+	if len(items) == 0 {
+		return nil, fmt.Errorf("%w: at least one category is required", ErrInvalidInput)
+	}
+	if len(items) > 50 {
+		return nil, fmt.Errorf("%w: cannot create more than 50 categories at once", ErrInvalidInput)
+	}
+
+	var cats []*models.Category
+	for i, item := range items {
+		// Validate type
+		if item.Type != "income" && item.Type != "expense" {
+			return nil, fmt.Errorf("%w: item %d: type must be income or expense", ErrInvalidInput, i+1)
+		}
+
+		// Validate name
+		name := strings.TrimSpace(item.Name)
+		if err := validateCategoryName(name); err != nil {
+			return nil, fmt.Errorf("%w: item %d: %s", ErrInvalidInput, i+1, err.Error())
+		}
+
+		level := int8(1)
+
+		// If parent is specified, validate it
+		if item.ParentID != nil {
+			parent, err := s.repo.FindByID(*item.ParentID)
+			if err != nil {
+				if errors.Is(err, gorm.ErrRecordNotFound) {
+					return nil, fmt.Errorf("%w: item %d: parent category not found", ErrInvalidInput, i+1)
+				}
+				return nil, fmt.Errorf("database error: %w", err)
+			}
+
+			if parent.LedgerID != ledgerID {
+				return nil, fmt.Errorf("%w: item %d: parent category does not belong to this ledger", ErrInvalidInput, i+1)
+			}
+
+			if parent.Type != item.Type {
+				return nil, fmt.Errorf("%w: item %d: child category type must match parent type", ErrInvalidInput, i+1)
+			}
+
+			if err := validateCategoryLevel(parent.Level); err != nil {
+				return nil, fmt.Errorf("%w: item %d: %s", ErrInvalidInput, i+1, err.Error())
+			}
+
+			level = parent.Level + 1
+		}
+
+		cats = append(cats, &models.Category{
+			LedgerID:  ledgerID,
+			Name:      name,
+			Icon:      item.Icon,
+			ParentID:  item.ParentID,
+			Level:     level,
+			Type:      item.Type,
+			SortOrder: item.SortOrder,
+		})
+	}
+
+	if err := s.repo.BatchCreate(cats); err != nil {
+		return nil, fmt.Errorf("failed to batch create categories: %w", err)
+	}
+
+	return cats, nil
+}
+
 // Update modifies a category's name, icon, or sort_order.
 func (s *Service) Update(userID, ledgerID, categoryID uint, input UpdateCategoryInput) (*models.Category, error) {
 	if err := s.repo.CheckMembership(ledgerID, userID); err != nil {

@@ -22,6 +22,11 @@ func (r *Repository) Create(cat *models.Category) error {
 	return r.db.Create(cat).Error
 }
 
+// BatchCreate inserts multiple category records in a single transaction.
+func (r *Repository) BatchCreate(cats []*models.Category) error {
+	return r.db.Create(&cats).Error
+}
+
 // FindByID retrieves a category by its primary key.
 func (r *Repository) FindByID(id uint) (*models.Category, error) {
 	var cat models.Category

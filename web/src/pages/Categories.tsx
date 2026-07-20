@@ -19,12 +19,14 @@ import {
   PlusOutlined,
   EditOutlined,
   DeleteOutlined,
+  MinusCircleOutlined,
 } from '@ant-design/icons';
 import type { TreeDataNode } from 'antd';
 import { useLedgerStore } from '../stores/ledger';
 import {
   getCategoryTree,
   createCategory,
+  batchCreateCategories,
   updateCategory,
   deleteCategory,
 } from '../api/category';
@@ -59,6 +61,11 @@ const Categories = () => {
   const [editLoading, setEditLoading] = useState(false);
   const [editForm] = Form.useForm();
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+
+  // Batch create modal
+  const [batchOpen, setBatchOpen] = useState(false);
+  const [batchLoading, setBatchLoading] = useState(false);
+  const [batchForm] = Form.useForm();
 
   const fetchCategories = useCallback(async () => {
     if (!currentLedger) return;
@@ -167,6 +174,40 @@ const Categories = () => {
     }
   };
 
+  const handleBatchCreate = async () => {
+    if (!currentLedger) return;
+    try {
+      const values = await batchForm.validateFields();
+      const items = (values.categories || []).map(
+        (item: { name: string; icon?: string; parent_id?: number; sort_order?: number }) => ({
+          name: item.name,
+          icon: item.icon || undefined,
+          parent_id: item.parent_id || null,
+          type: activeTab,
+          sort_order: item.sort_order ?? 0,
+        })
+      );
+      if (items.length === 0) {
+        message.warning('请至少添加一条分类');
+        return;
+      }
+      setBatchLoading(true);
+      await batchCreateCategories(currentLedger.id, items);
+      message.success(`成功创建 ${items.length} 个分类`);
+      setBatchOpen(false);
+      batchForm.resetFields();
+      fetchCategories();
+    } catch (err: unknown) {
+      if (err && typeof err === 'object' && 'errorFields' in err) return;
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data
+          ?.message || '批量创建失败';
+      message.error(msg);
+    } finally {
+      setBatchLoading(false);
+    }
+  };
+
   const handleEdit = async () => {
     if (!currentLedger || !editingCategory) return;
     try {
@@ -229,16 +270,28 @@ const Categories = () => {
         }}
       >
         <h2 style={{ margin: 0 }}>分类管理</h2>
-        <Button
-          type="primary"
-          icon={<PlusOutlined />}
-          onClick={() => {
-            createForm.resetFields();
-            setCreateOpen(true);
-          }}
-        >
-          添加分类
-        </Button>
+        <Space>
+          <Button
+            type="primary"
+            icon={<PlusOutlined />}
+            onClick={() => {
+              createForm.resetFields();
+              setCreateOpen(true);
+            }}
+          >
+            添加分类
+          </Button>
+          <Button
+            icon={<PlusOutlined />}
+            onClick={() => {
+              batchForm.resetFields();
+              batchForm.setFieldsValue({ categories: [{ name: '' }] });
+              setBatchOpen(true);
+            }}
+          >
+            批量添加
+          </Button>
+        </Space>
       </div>
 
       <Tabs
@@ -322,6 +375,101 @@ const Categories = () => {
           <Form.Item name="sort_order" label="排序">
             <InputNumber min={0} style={{ width: '100%' }} placeholder="排序值" />
           </Form.Item>
+        </Form>
+      </Modal>
+
+      {/* Batch Create Modal */}
+      <Modal
+        title="批量添加分类"
+        open={batchOpen}
+        onOk={handleBatchCreate}
+        onCancel={() => setBatchOpen(false)}
+        confirmLoading={batchLoading}
+        okText="创建"
+        cancelText="取消"
+        width={700}
+      >
+        <Form form={batchForm} autoComplete="off">
+          <Form.List name="categories">
+            {(fields, { add, remove }) => (
+              <>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '2fr 1fr 2fr 1fr 40px',
+                    gap: 8,
+                    marginBottom: 8,
+                    fontWeight: 500,
+                  }}
+                >
+                  <span>分类名称</span>
+                  <span>图标</span>
+                  <span>父级分类</span>
+                  <span>排序</span>
+                  <span />
+                </div>
+                {fields.map(({ key, name, ...restField }) => (
+                  <div
+                    key={key}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: '2fr 1fr 2fr 1fr 40px',
+                      gap: 8,
+                      marginBottom: 8,
+                      alignItems: 'start',
+                    }}
+                  >
+                    <Form.Item
+                      {...restField}
+                      name={[name, 'name']}
+                      rules={[{ required: true, message: '请输入名称' }]}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Input placeholder="分类名称" />
+                    </Form.Item>
+                    <Form.Item
+                      {...restField}
+                      name={[name, 'icon']}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <Input placeholder="图标" />
+                    </Form.Item>
+                    <Form.Item
+                      {...restField}
+                      name={[name, 'parent_id']}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <TreeSelect
+                        treeData={treeSelectData}
+                        placeholder="顶级分类"
+                        allowClear
+                        treeDefaultExpandAll
+                      />
+                    </Form.Item>
+                    <Form.Item
+                      {...restField}
+                      name={[name, 'sort_order']}
+                      style={{ marginBottom: 0 }}
+                    >
+                      <InputNumber min={0} style={{ width: '100%' }} placeholder="0" />
+                    </Form.Item>
+                    <MinusCircleOutlined
+                      style={{ color: '#ff4d4f', marginTop: 8, cursor: 'pointer' }}
+                      onClick={() => remove(name)}
+                    />
+                  </div>
+                ))}
+                <Button
+                  type="dashed"
+                  onClick={() => add()}
+                  block
+                  icon={<PlusOutlined />}
+                >
+                  添加一行
+                </Button>
+              </>
+            )}
+          </Form.List>
         </Form>
       </Modal>
     </div>
