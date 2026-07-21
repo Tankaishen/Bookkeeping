@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.bookkeeping.app.domain.model.AppError
 import com.bookkeeping.app.domain.model.Result
 import com.bookkeeping.app.domain.usecase.auth.RegisterUseCase
+import com.bookkeeping.app.domain.usecase.ledger.GetLedgersUseCase
+import com.bookkeeping.app.util.LedgerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +26,9 @@ data class RegisterUiState(
 
 @HiltViewModel
 class RegisterViewModel @Inject constructor(
-    private val registerUseCase: RegisterUseCase
+    private val registerUseCase: RegisterUseCase,
+    private val getLedgersUseCase: GetLedgersUseCase,
+    private val ledgerManager: LedgerManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(RegisterUiState())
@@ -40,7 +44,13 @@ class RegisterViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = state.copy(isLoading = true, error = null)
             when (val result = registerUseCase(state.username, state.email, state.password, state.confirmPassword)) {
-                is Result.Success -> _uiState.value = _uiState.value.copy(isLoading = false, isSuccess = true)
+                is Result.Success -> {
+                    val ledgersReady = initLedger()
+                    _uiState.value = _uiState.value.copy(isLoading = false, isSuccess = ledgersReady)
+                    if (!ledgersReady) {
+                        _uiState.value = _uiState.value.copy(error = "获取账本失败，请重试")
+                    }
+                }
                 is Result.Error -> _uiState.value = _uiState.value.copy(
                     isLoading = false,
                     error = when (val e = result.error) {
@@ -51,6 +61,22 @@ class RegisterViewModel @Inject constructor(
                 )
                 is Result.Loading -> {}
             }
+        }
+    }
+
+    private suspend fun initLedger(): Boolean {
+        return when (val result = getLedgersUseCase()) {
+            is Result.Success -> {
+                val ledgers = result.data
+                ledgerManager.updateLedgerCache(ledgers)
+                val remembered = ledgerManager.currentLedgerId.value
+                val target = ledgers.find { it.id == remembered } ?: ledgers.firstOrNull()
+                if (target != null) {
+                    ledgerManager.setCurrentLedger(target.id, target.name)
+                    true
+                } else false
+            }
+            else -> false
         }
     }
 }
