@@ -95,6 +95,7 @@ dependencies {
     implementation(libs.coil.compose)
 
     implementation(libs.security.crypto)
+    implementation(libs.datastore.preferences)
 
     testImplementation(libs.junit5.api)
     testRuntimeOnly(libs.junit5.engine)
