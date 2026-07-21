@@ -24,7 +24,9 @@ data class StatisticsUiState(
     val startDate: String = DateUtils.startOfMonth(),
     val endDate: String = DateUtils.endOfMonth(),
     val type: String = "expense",
-    val granularity: String = "day"
+    val granularity: String = "day",
+    val categoryLevel: Int = 1,
+    val topLevel: Int = 1
 )
 
 @HiltViewModel
@@ -52,10 +54,10 @@ class StatisticsViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = state.copy(isLoading = true, error = null)
             val summaryResult = getStatisticsUseCase.getSummary(ledgerId, state.startDate, state.endDate, state.type)
-            val categoryResult = getStatisticsUseCase.getByCategory(ledgerId, state.startDate, state.endDate, state.type)
+            val categoryResult = getStatisticsUseCase.getByCategory(ledgerId, state.startDate, state.endDate, state.type, level = state.categoryLevel)
             val trendResult = getStatisticsUseCase.getTrend(ledgerId, state.startDate, state.endDate, state.granularity)
             val compareResult = getStatisticsUseCase.getCompare(ledgerId, state.startDate, state.endDate)
-            val topResult = getStatisticsUseCase.getTop(ledgerId, state.startDate, state.endDate, state.type)
+            val topResult = getStatisticsUseCase.getTop(ledgerId, state.startDate, state.endDate, state.type, level = state.topLevel)
 
             val allFailed = listOf(summaryResult, categoryResult, trendResult, compareResult, topResult)
                 .all { it is Result.Error }
@@ -84,6 +86,16 @@ class StatisticsViewModel @Inject constructor(
 
     fun setGranularity(granularity: String) {
         _uiState.value = _uiState.value.copy(granularity = granularity)
+        loadAll()
+    }
+
+    fun setCategoryLevel(level: Int) {
+        _uiState.value = _uiState.value.copy(categoryLevel = level)
+        loadAll()
+    }
+
+    fun setTopLevel(level: Int) {
+        _uiState.value = _uiState.value.copy(topLevel = level)
         loadAll()
     }
 }
