@@ -6,6 +6,7 @@ import com.bookkeeping.app.data.remote.api.BillApi
 import com.bookkeeping.app.data.remote.dto.ApiResponse
 import com.bookkeeping.app.data.remote.dto.BillDto
 import com.bookkeeping.app.data.remote.dto.BillListResponse
+import com.bookkeeping.app.data.remote.dto.CategoryDto
 import com.bookkeeping.app.domain.model.AppError
 import com.bookkeeping.app.domain.model.Result
 import io.mockk.coEvery
@@ -30,7 +31,8 @@ class BillRepositoryImplTest {
 
     @Test
     fun `getBills success caches to room`() = runTest {
-        val dto = BillDto(1, 1, "expense", 50.0, "CNY", 1, "餐饮", "2026-07-20", null, 1, "manual", null, null, null)
+        val category = CategoryDto(1, "餐饮", "expense", null, null, null, null)
+        val dto = BillDto(1, 1, "expense", 50.0, "CNY", 1, category, "2026-07-20", null, 1, "manual", null, null, null)
         val response = ApiResponse(0, "success", BillListResponse(listOf(dto), 1, 1, 20))
 
         coEvery { billApi.getBills(1, 1, 20, null, null, null, null, null, null) } returns response
