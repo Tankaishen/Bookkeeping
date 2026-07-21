@@ -2,6 +2,7 @@ package com.bookkeeping.app.presentation.bills
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
@@ -10,6 +11,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -263,28 +266,93 @@ fun CategoryPickerSheet(
     onSelect: (Long, String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var expandedIds by remember { mutableStateOf(setOf<Long>()) }
+
+    fun toggle(id: Long) {
+        expandedIds = if (expandedIds.contains(id)) expandedIds - id else expandedIds + id
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
             Text("选择分类", style = MaterialTheme.typography.titleLarge)
-            Spacer(modifier = Modifier.height(16.dp))
-            categories.forEach { parent ->
+            Spacer(modifier = Modifier.height(8.dp))
+
+            if (categories.isEmpty()) {
                 Text(
-                    text = parent.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(vertical = 8.dp)
+                    text = "暂无分类，请先在分类管理中添加",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp)
                 )
-                parent.children.forEach { child ->
-                    if (child.children.isEmpty()) {
-                        TextButton(
-                            onClick = { onSelect(child.id, child.name) },
-                            modifier = Modifier.padding(start = 16.dp)
-                        ) { Text(child.name) }
-                    } else {
-                        child.children.forEach { leaf ->
-                            TextButton(
-                                onClick = { onSelect(leaf.id, "${child.name} > ${leaf.name}") },
-                                modifier = Modifier.padding(start = 32.dp)
-                            ) { Text(leaf.name) }
+            }
+
+            categories.forEach { parent ->
+                // 一级：点名称直接选中；点箭头展开/收起二级
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(parent.id, parent.name) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = parent.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 8.dp)
+                    )
+                    if (parent.children.isNotEmpty()) {
+                        IconButton(onClick = { toggle(parent.id) }, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                if (expandedIds.contains(parent.id)) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (expandedIds.contains(parent.id)) "收起" else "展开"
+                            )
+                        }
+                    }
+                }
+
+                if (expandedIds.contains(parent.id)) {
+                    parent.children.forEach { child ->
+                        // 二级：点名称选中二级本身；有三级子级时箭头控制三级展开/收起
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 24.dp)
+                                .clickable { onSelect(child.id, child.name) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = child.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 8.dp)
+                            )
+                            if (child.children.isNotEmpty()) {
+                                IconButton(onClick = { toggle(child.id) }, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        if (expandedIds.contains(child.id)) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = if (expandedIds.contains(child.id)) "收起" else "展开"
+                                    )
+                                }
+                            }
+                        }
+
+                        if (expandedIds.contains(child.id)) {
+                            // 三级：叶子节点，显示名 "二级名 > 三级名"
+                            child.children.forEach { leaf ->
+                                TextButton(
+                                    onClick = { onSelect(leaf.id, "${child.name} > ${leaf.name}") },
+                                    modifier = Modifier.padding(start = 48.dp)
+                                ) { Text(leaf.name) }
+                            }
                         }
                     }
                 }
