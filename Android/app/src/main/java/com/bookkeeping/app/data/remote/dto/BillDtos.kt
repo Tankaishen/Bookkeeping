@@ -18,4 +18,4 @@ data class CreateBillRequest(val type: String, val amount: Double, val currency:
 data class UpdateBillRequest(val type: String, val amount: Double, val currency: String?, val category_id: Long?, val date: String, val note: String?, val version: Int, val transfer: TransferDto?)
 
 @JsonClass(generateAdapter = true)
-data class BillListResponse(val list: List<BillDto>, val total: Long, val page: Int, val page_size: Int)
+data class BillListResponse(val items: List<BillDto>, val total: Long, val page: Int, val page_size: Int)

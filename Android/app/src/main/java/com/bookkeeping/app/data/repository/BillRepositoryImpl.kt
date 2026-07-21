@@ -28,8 +28,8 @@ class BillRepositoryImpl @Inject constructor(
         return when (remoteResult) {
             is Result.Success -> {
                 val dto = remoteResult.data
-                if (page == 1) { billDao.deleteByLedger(ledgerId); billDao.insertAll(dto.list.map { it.toEntity(ledgerId) }) }
-                Result.Success(BillPage(dto.list.map { it.toDomain() }, dto.total, dto.page, dto.page_size))
+                if (page == 1) { billDao.deleteByLedger(ledgerId); billDao.insertAll(dto.items.map { it.toEntity(ledgerId) }) }
+                Result.Success(BillPage(dto.items.map { it.toDomain() }, dto.total, dto.page, dto.page_size))
             }
             is Result.Error -> {
                 if (page == 1) {
@@ -69,7 +69,7 @@ class BillRepositoryImpl @Inject constructor(
 
     override suspend fun getTrash(ledgerId: Long, page: Int, pageSize: Int): Result<BillPage> = safeApiCall {
         val r = billApi.getTrash(ledgerId, page, pageSize)
-        if (r.code == 0 && r.data != null) BillPage(r.data.list.map { it.toDomain() }, r.data.total, r.data.page, r.data.page_size)
+        if (r.code == 0 && r.data != null) BillPage(r.data.items.map { it.toDomain() }, r.data.total, r.data.page, r.data.page_size)
         else throw ApiException(r.code, r.message)
     }
 
