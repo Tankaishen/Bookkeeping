@@ -17,7 +17,10 @@ import com.bookkeeping.app.presentation.components.AppDrawer
 import com.bookkeeping.app.presentation.navigation.AppNavGraph
 import com.bookkeeping.app.presentation.navigation.Routes
 import com.bookkeeping.app.presentation.theme.BookkeepingTheme
+import com.bookkeeping.app.domain.model.Result
+import com.bookkeeping.app.domain.usecase.ledger.GetLedgersUseCase
 import com.bookkeeping.app.util.AuthEventManager
+import com.bookkeeping.app.util.LedgerManager
 import com.bookkeeping.app.util.TokenManager
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
@@ -27,6 +30,8 @@ import javax.inject.Inject
 class MainActivity : ComponentActivity() {
 
     @Inject lateinit var tokenManager: TokenManager
+    @Inject lateinit var ledgerManager: LedgerManager
+    @Inject lateinit var getLedgersUseCase: GetLedgersUseCase
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -57,9 +62,25 @@ class MainActivity : ComponentActivity() {
                 // Forced logout (e.g. refresh token rejected by the server).
                 LaunchedEffect(Unit) {
                     AuthEventManager.logoutEvents.collect {
+                        ledgerManager.clear()
                         tokenManager.clearTokens()
                         navController.navigate(Routes.LOGIN) {
                             popUpTo(0) { inclusive = true }
+                        }
+                    }
+                }
+
+                // Initialize ledger state on startup when logged in.
+                LaunchedEffect(tokenManager.isLoggedIn()) {
+                    if (tokenManager.isLoggedIn()) {
+                        when (val result = getLedgersUseCase()) {
+                            is Result.Success -> {
+                                ledgerManager.updateLedgerCache(result.data)
+                                val remembered = ledgerManager.currentLedgerId.value
+                                val target = result.data.find { it.id == remembered } ?: result.data.firstOrNull()
+                                if (target != null) ledgerManager.setCurrentLedger(target.id, target.name)
+                            }
+                            else -> {}
                         }
                     }
                 }
@@ -86,8 +107,11 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onLogout = {
-                                    tokenManager.clearTokens()
-                                    navController.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
+                                    scope.launch {
+                                        ledgerManager.clear()
+                                        tokenManager.clearTokens()
+                                        navController.navigate(Routes.LOGIN) { popUpTo(0) { inclusive = true } }
+                                    }
                                 }
                             )
                         }
