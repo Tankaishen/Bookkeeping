@@ -38,14 +38,15 @@ class BillDetailViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(BillDetailUiState())
     val uiState: StateFlow<BillDetailUiState> = _uiState.asStateFlow()
 
-    init { loadBill() }
-
     fun loadBill() {
         viewModelScope.launch {
-            _uiState.value = BillDetailUiState(isLoading = true)
+            // 已有旧数据时继续展示旧数据，加载完成后原地更新（避免从编辑页返回时整屏闪烁）
+            if (_uiState.value.bill == null) {
+                _uiState.value = _uiState.value.copy(isLoading = true)
+            }
             when (val result = billRepository.getBill(ledgerId(), billId)) {
-                is Result.Success -> _uiState.value = BillDetailUiState(bill = result.data, isLoading = false)
-                is Result.Error -> _uiState.value = BillDetailUiState(isLoading = false, error = "加载失败")
+                is Result.Success -> _uiState.value = _uiState.value.copy(bill = result.data, isLoading = false, error = null)
+                is Result.Error -> _uiState.value = _uiState.value.copy(isLoading = false, error = "加载失败")
                 is Result.Loading -> {}
             }
         }
@@ -59,5 +60,9 @@ class BillDetailViewModel @Inject constructor(
                 is Result.Loading -> {}
             }
         }
+    }
+
+    fun clearError() {
+        _uiState.value = _uiState.value.copy(error = null)
     }
 }
