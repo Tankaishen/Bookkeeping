@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.bookkeeping.app.domain.model.Ledger
 import com.bookkeeping.app.domain.model.Result
 import com.bookkeeping.app.domain.repository.LedgerRepository
+import com.bookkeeping.app.util.LedgerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,27 +17,42 @@ data class LedgerUiState(
     val ledgers: List<Ledger> = emptyList(),
     val isLoading: Boolean = false,
     val error: String? = null,
-    val currentLedgerId: Long = 1
+    val currentLedgerId: Long? = null,
+    val switched: Boolean = false
 )
 
 @HiltViewModel
 class LedgerViewModel @Inject constructor(
-    private val ledgerRepository: LedgerRepository
+    private val ledgerRepository: LedgerRepository,
+    private val ledgerManager: LedgerManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LedgerUiState())
     val uiState: StateFlow<LedgerUiState> = _uiState.asStateFlow()
 
-    init { loadLedgers() }
+    init {
+        _uiState.value = _uiState.value.copy(currentLedgerId = ledgerManager.currentLedgerId.value)
+        loadLedgers()
+    }
 
     fun loadLedgers() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             when (val result = ledgerRepository.getLedgers()) {
-                is Result.Success -> _uiState.value = _uiState.value.copy(ledgers = result.data, isLoading = false)
+                is Result.Success -> {
+                    ledgerManager.updateLedgerCache(result.data)
+                    _uiState.value = _uiState.value.copy(ledgers = result.data, isLoading = false)
+                }
                 is Result.Error -> _uiState.value = _uiState.value.copy(isLoading = false, error = "加载失败")
                 is Result.Loading -> {}
             }
+        }
+    }
+
+    fun switchLedger(ledger: Ledger) {
+        viewModelScope.launch {
+            ledgerManager.setCurrentLedger(ledger.id, ledger.name)
+            _uiState.value = _uiState.value.copy(currentLedgerId = ledger.id, switched = true)
         }
     }
 
@@ -50,17 +66,36 @@ class LedgerViewModel @Inject constructor(
         }
     }
 
+    fun updateLedger(id: Long, name: String) {
+        viewModelScope.launch {
+            when (val result = ledgerRepository.updateLedger(id, name)) {
+                is Result.Success -> {
+                    loadLedgers()
+                    if (_uiState.value.currentLedgerId == id) {
+                        ledgerManager.setCurrentLedger(id, name)
+                    }
+                }
+                is Result.Error -> _uiState.value = _uiState.value.copy(error = "重命名失败")
+                is Result.Loading -> {}
+            }
+        }
+    }
+
     fun deleteLedger(id: Long) {
         viewModelScope.launch {
             when (ledgerRepository.deleteLedger(id)) {
-                is Result.Success -> loadLedgers()
+                is Result.Success -> {
+                    loadLedgers()
+                    if (_uiState.value.currentLedgerId == id) {
+                        val remaining = _uiState.value.ledgers.filter { it.id != id }
+                        remaining.firstOrNull()?.let { ledgerManager.setCurrentLedger(it.id, it.name) }
+                    }
+                }
                 is Result.Error -> _uiState.value = _uiState.value.copy(error = "删除失败")
                 is Result.Loading -> {}
             }
         }
     }
 
-    fun switchLedger(id: Long) {
-        _uiState.value = _uiState.value.copy(currentLedgerId = id)
-    }
+    fun clearSwitched() { _uiState.value = _uiState.value.copy(switched = false) }
 }
