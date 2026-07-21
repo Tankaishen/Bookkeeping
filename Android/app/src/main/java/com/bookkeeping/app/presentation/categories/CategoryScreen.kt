@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.*
@@ -23,11 +24,19 @@ import com.bookkeeping.app.presentation.components.LoadingIndicator
 fun CategoryScreen(viewModel: CategoryViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()
     var showAddDialog by remember { mutableStateOf(false) }
+    var showBatchDialog by remember { mutableStateOf(false) }
+    var editingCategory by remember { mutableStateOf<Category?>(null) }
 
     Scaffold(
         floatingActionButton = {
-            FloatingActionButton(onClick = { showAddDialog = true }) {
-                Icon(Icons.Default.Add, "新增分类")
+            Column(horizontalAlignment = Alignment.End) {
+                FloatingActionButton(onClick = { showBatchDialog = true }, containerColor = MaterialTheme.colorScheme.secondaryContainer) {
+                    Icon(Icons.Default.Add, "批量添加")
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                FloatingActionButton(onClick = { showAddDialog = true }) {
+                    Icon(Icons.Default.Add, "新增分类")
+                }
             }
         }
     ) { padding ->
@@ -49,7 +58,8 @@ fun CategoryScreen(viewModel: CategoryViewModel = hiltViewModel()) {
                                 CategoryRow(category = parent, level = 0,
                                     expanded = uiState.expandedIds.contains(parent.id),
                                     onToggle = { viewModel.toggleExpand(parent.id) },
-                                    onDelete = { viewModel.deleteCategory(parent.id) })
+                                    onDelete = { viewModel.deleteCategory(parent.id) },
+                                    onEdit = { editingCategory = parent })
                             }
                             if (uiState.expandedIds.contains(parent.id)) {
                                 parent.children.forEach { child ->
@@ -57,14 +67,16 @@ fun CategoryScreen(viewModel: CategoryViewModel = hiltViewModel()) {
                                         CategoryRow(category = child, level = 1,
                                             expanded = uiState.expandedIds.contains(child.id),
                                             onToggle = { viewModel.toggleExpand(child.id) },
-                                            onDelete = { viewModel.deleteCategory(child.id) })
+                                            onDelete = { viewModel.deleteCategory(child.id) },
+                                            onEdit = { editingCategory = child })
                                     }
                                     if (uiState.expandedIds.contains(child.id)) {
                                         child.children.forEach { leaf ->
                                             item {
                                                 CategoryRow(category = leaf, level = 2,
                                                     expanded = false, onToggle = {},
-                                                    onDelete = { viewModel.deleteCategory(leaf.id) })
+                                                    onDelete = { viewModel.deleteCategory(leaf.id) },
+                                                    onEdit = { editingCategory = leaf })
                                             }
                                         }
                                     }
@@ -91,12 +103,134 @@ fun CategoryScreen(viewModel: CategoryViewModel = hiltViewModel()) {
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("取消") } }
         )
     }
+
+    if (showBatchDialog) {
+        BatchCreateDialog(
+            onDismiss = { showBatchDialog = false },
+            onConfirm = { names ->
+                viewModel.batchCreate(names.map { it to null })
+                showBatchDialog = false
+            }
+        )
+    }
+
+    editingCategory?.let { category ->
+        EditCategoryDialog(
+            category = category,
+            onDismiss = { editingCategory = null },
+            onConfirm = { name, icon, sortOrder ->
+                viewModel.updateCategory(category.id, name, icon, sortOrder)
+                editingCategory = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun BatchCreateDialog(
+    onDismiss: () -> Unit,
+    onConfirm: (List<String>) -> Unit
+) {
+    var names by remember { mutableStateOf(listOf("", "", "")) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("批量添加分类") },
+        text = {
+            Column {
+                names.forEachIndexed { index, name ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = name,
+                            onValueChange = { newName ->
+                                names = names.toMutableList().also { it[index] = newName }
+                            },
+                            label = { Text("分类 ${index + 1}") },
+                            modifier = Modifier.weight(1f),
+                            singleLine = true
+                        )
+                        IconButton(onClick = {
+                            if (names.size > 1) {
+                                names = names.toMutableList().also { it.removeAt(index) }
+                            }
+                        }, modifier = Modifier.size(32.dp)) {
+                            Icon(Icons.Default.Delete, "移除", modifier = Modifier.size(18.dp))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                TextButton(onClick = { names = names + "" }) {
+                    Text("添加一行")
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(names.filter { it.isNotBlank() }) },
+                enabled = names.any { it.isNotBlank() }
+            ) { Text("创建") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
+}
+
+@Composable
+private fun EditCategoryDialog(
+    category: Category,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, icon: String?, sortOrder: Int?) -> Unit
+) {
+    var name by remember { mutableStateOf(category.name) }
+    var icon by remember { mutableStateOf(category.icon ?: "") }
+    var sortOrder by remember { mutableStateOf(category.sortOrder?.toString() ?: "") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("编辑分类") },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("分类名称") },
+                    singleLine = true
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = icon,
+                    onValueChange = { icon = it },
+                    label = { Text("图标（可选）") },
+                    singleLine = true
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = sortOrder,
+                    onValueChange = { sortOrder = it.filter { c -> c.isDigit() } },
+                    label = { Text("排序（可选）") },
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onConfirm(
+                        name,
+                        icon.ifBlank { null },
+                        sortOrder.toIntOrNull()
+                    )
+                },
+                enabled = name.isNotBlank()
+            ) { Text("保存") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } }
+    )
 }
 
 @Composable
 private fun CategoryRow(
     category: Category, level: Int, expanded: Boolean,
-    onToggle: () -> Unit, onDelete: () -> Unit
+    onToggle: () -> Unit, onDelete: () -> Unit, onEdit: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -114,6 +248,9 @@ private fun CategoryRow(
             Spacer(modifier = Modifier.width(8.dp))
         }
         Text(text = category.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        IconButton(onClick = onEdit, modifier = Modifier.size(32.dp)) {
+            Icon(Icons.Default.Edit, "编辑", modifier = Modifier.size(18.dp))
+        }
         IconButton(onClick = onDelete, modifier = Modifier.size(32.dp)) {
             Icon(Icons.Default.Delete, "删除", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
         }

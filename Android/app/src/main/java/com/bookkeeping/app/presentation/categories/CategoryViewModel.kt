@@ -85,4 +85,27 @@ class CategoryViewModel @Inject constructor(
             }
         }
     }
+
+    fun batchCreate(items: List<Pair<String, Long?>>) {
+        viewModelScope.launch {
+            val ledgerId = ledgerManager.currentLedgerId.value ?: return@launch
+            val triples = items.map { (name, parentId) -> Triple(name, _uiState.value.selectedType, parentId) }
+            when (categoryRepository.batchCreate(ledgerId, triples)) {
+                is Result.Success -> loadCategories()
+                is Result.Error -> _uiState.value = _uiState.value.copy(error = "批量创建失败")
+                is Result.Loading -> {}
+            }
+        }
+    }
+
+    fun updateCategory(id: Long, name: String, icon: String?, sortOrder: Int?) {
+        viewModelScope.launch {
+            val ledgerId = ledgerManager.currentLedgerId.value ?: return@launch
+            when (categoryRepository.updateCategory(ledgerId, id, name, icon, sortOrder)) {
+                is Result.Success -> loadCategories()
+                is Result.Error -> _uiState.value = _uiState.value.copy(error = "更新失败")
+                is Result.Loading -> {}
+            }
+        }
+    }
 }
