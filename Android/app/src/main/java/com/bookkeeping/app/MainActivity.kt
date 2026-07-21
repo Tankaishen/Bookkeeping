@@ -20,6 +20,7 @@ import com.bookkeeping.app.presentation.navigation.Routes
 import com.bookkeeping.app.presentation.theme.BookkeepingTheme
 import com.bookkeeping.app.domain.model.Result
 import com.bookkeeping.app.domain.usecase.ledger.GetLedgersUseCase
+import com.bookkeeping.app.domain.repository.AuthRepository
 import com.bookkeeping.app.util.AuthEventManager
 import com.bookkeeping.app.util.LedgerManager
 import com.bookkeeping.app.util.TokenManager
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var tokenManager: TokenManager
     @Inject lateinit var ledgerManager: LedgerManager
     @Inject lateinit var getLedgersUseCase: GetLedgersUseCase
+    @Inject lateinit var authRepository: AuthRepository
 
     @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,6 +54,16 @@ class MainActivity : ComponentActivity() {
                 val currentLedgerId by ledgerManager.currentLedgerId.collectAsState()
 
                 val startDestination = if (tokenManager.isLoggedIn()) Routes.BILLS else Routes.LOGIN
+
+                var username by remember { mutableStateOf("用户") }
+                LaunchedEffect(tokenManager.isLoggedIn()) {
+                    if (tokenManager.isLoggedIn()) {
+                        when (val result = authRepository.getCurrentUser()) {
+                            is Result.Success -> username = result.data.username
+                            else -> {}
+                        }
+                    }
+                }
 
                 // The drawer is only available on the main tab screens, never on
                 // login/register or on detail/form screens pushed on top of them.
@@ -101,7 +113,7 @@ class MainActivity : ComponentActivity() {
                         if (showDrawer) {
                             AppDrawer(
                                 currentRoute = currentRoute,
-                                username = "用户",
+                                username = username,
                                 currentLedgerName = ledgerName,
                                 onLedgerClick = {
                                     showLedgerPicker = true

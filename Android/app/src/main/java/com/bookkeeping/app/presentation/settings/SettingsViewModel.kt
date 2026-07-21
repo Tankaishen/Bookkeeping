@@ -68,7 +68,7 @@ class SettingsViewModel @Inject constructor(
 
     fun updateServerUrl(url: String) {
         tokenManager.serverUrl = url
-        _uiState.value = _uiState.value.copy(serverUrl = url, message = "服务器地址已更新，重启应用生效")
+        _uiState.value = _uiState.value.copy(serverUrl = url, message = "服务器地址已更新")
     }
 
     fun logout() {

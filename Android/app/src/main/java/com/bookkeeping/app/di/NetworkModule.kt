@@ -3,8 +3,8 @@ package com.bookkeeping.app.di
 import com.bookkeeping.app.BuildConfig
 import com.bookkeeping.app.data.remote.api.*
 import com.bookkeeping.app.data.remote.interceptor.AuthInterceptor
+import com.bookkeeping.app.data.remote.interceptor.DynamicBaseUrlInterceptor
 import com.bookkeeping.app.data.remote.interceptor.TokenRefreshInterceptor
-import com.bookkeeping.app.util.TokenManager
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import dagger.Module
@@ -28,8 +28,9 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideOkHttpClient(authInterceptor: AuthInterceptor, tokenRefreshInterceptor: TokenRefreshInterceptor): OkHttpClient {
+    fun provideOkHttpClient(dynamicBaseUrlInterceptor: DynamicBaseUrlInterceptor, authInterceptor: AuthInterceptor, tokenRefreshInterceptor: TokenRefreshInterceptor): OkHttpClient {
         val builder = OkHttpClient.Builder()
+            .addInterceptor(dynamicBaseUrlInterceptor)
             .addInterceptor(authInterceptor)
             .addInterceptor(tokenRefreshInterceptor)
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -49,9 +50,9 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideRetrofit(okHttpClient: OkHttpClient, moshi: Moshi, tokenManager: TokenManager): Retrofit =
+    fun provideRetrofit(okHttpClient: OkHttpClient, moshi: Moshi): Retrofit =
         Retrofit.Builder()
-            .baseUrl(tokenManager.serverUrl.let { if (it.endsWith("/")) it else "$it/" })
+            .baseUrl("http://localhost/")
             .client(okHttpClient)
             .addConverterFactory(MoshiConverterFactory.create(moshi))
             .build()
