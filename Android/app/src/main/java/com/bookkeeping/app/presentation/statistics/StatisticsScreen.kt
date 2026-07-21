@@ -91,6 +91,15 @@ fun StatisticsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
+            // Monthly compare
+            if (uiState.compare.isNotEmpty()) {
+                Text("月度对比", style = MaterialTheme.typography.titleMedium)
+                Spacer(modifier = Modifier.height(8.dp))
+                CompareBarChart(data = uiState.compare)
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
             // Top categories
             if (uiState.topCategories.isNotEmpty()) {
                 Text("Top 分类", style = MaterialTheme.typography.titleMedium)
