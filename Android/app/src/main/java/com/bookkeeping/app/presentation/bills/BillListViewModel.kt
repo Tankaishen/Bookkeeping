@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.bookkeeping.app.domain.model.Bill
 import com.bookkeeping.app.domain.model.Category
 import com.bookkeeping.app.domain.model.Result
+import com.bookkeeping.app.domain.usecase.bill.BatchDeleteBillsUseCase
 import com.bookkeeping.app.domain.usecase.bill.DeleteBillUseCase
 import com.bookkeeping.app.domain.usecase.bill.GetBillsUseCase
 import com.bookkeeping.app.domain.usecase.category.GetCategoriesUseCase
@@ -29,13 +30,17 @@ data class BillListUiState(
     val startDate: String? = null,
     val endDate: String? = null,
     val categoryId: Long? = null,
-    val categories: List<Category> = emptyList()
+    val categories: List<Category> = emptyList(),
+    val selectionMode: Boolean = false,
+    val selectedIds: Set<Long> = emptySet(),
+    val isBatchDeleting: Boolean = false
 )
 
 @HiltViewModel
 class BillListViewModel @Inject constructor(
     private val getBillsUseCase: GetBillsUseCase,
     private val deleteBillUseCase: DeleteBillUseCase,
+    private val batchDeleteBillsUseCase: BatchDeleteBillsUseCase,
     private val getCategoriesUseCase: GetCategoriesUseCase,
     private val ledgerManager: LedgerManager
 ) : ViewModel() {
@@ -170,6 +175,55 @@ class BillListViewModel @Inject constructor(
                 }
                 is Result.Error -> {
                     _uiState.value = state.copy(error = "删除失败")
+                }
+                is Result.Loading -> {}
+            }
+        }
+    }
+
+    fun enterSelectionMode(firstId: Long) {
+        _uiState.value = _uiState.value.copy(selectionMode = true, selectedIds = setOf(firstId))
+    }
+
+    fun exitSelectionMode() {
+        _uiState.value = _uiState.value.copy(selectionMode = false, selectedIds = emptySet())
+    }
+
+    fun toggleSelect(id: Long) {
+        val current = _uiState.value.selectedIds
+        _uiState.value = _uiState.value.copy(
+            selectedIds = if (current.contains(id)) current - id else current + id
+        )
+    }
+
+    fun toggleSelectAll() {
+        val state = _uiState.value
+        val allIds = state.bills.map { it.id }.toSet()
+        _uiState.value = state.copy(
+            selectedIds = if (state.selectedIds == allIds) emptySet() else allIds
+        )
+    }
+
+    fun batchDeleteSelected() {
+        val ledgerId = currentLedgerId()
+        if (ledgerId == 0L) return
+        val ids = _uiState.value.selectedIds.toList()
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(isBatchDeleting = true)
+            when (batchDeleteBillsUseCase(ledgerId, ids)) {
+                is Result.Success -> {
+                    val state = _uiState.value
+                    _uiState.value = state.copy(
+                        bills = state.bills.filter { it.id !in state.selectedIds },
+                        selectionMode = false,
+                        selectedIds = emptySet(),
+                        isBatchDeleting = false
+                    )
+                }
+                is Result.Error -> {
+                    // 失败时保留多选状态以便重试
+                    _uiState.value = _uiState.value.copy(isBatchDeleting = false, error = "批量删除失败")
                 }
                 is Result.Loading -> {}
             }

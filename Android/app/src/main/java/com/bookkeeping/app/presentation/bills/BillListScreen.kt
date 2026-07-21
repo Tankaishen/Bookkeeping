@@ -1,6 +1,8 @@
 package com.bookkeeping.app.presentation.bills
 
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -28,7 +30,7 @@ import com.bookkeeping.app.presentation.components.LoadingIndicator
 import com.bookkeeping.app.util.DateUtils
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun BillListScreen(
     onBillClick: (Long) -> Unit,
@@ -48,6 +50,13 @@ fun BillListScreen(
 
     // Category picker state
     var showCategoryPicker by remember { mutableStateOf(false) }
+
+    var showBatchDeleteDialog by remember { mutableStateOf(false) }
+
+    // 多选模式下系统返回键退出多选，而非离开页面
+    BackHandler(enabled = uiState.selectionMode) {
+        viewModel.exitSelectionMode()
+    }
 
     // Pull to refresh
     val pullToRefreshState = rememberPullToRefreshState()
@@ -81,12 +90,49 @@ fun BillListScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            FloatingActionButton(onClick = onCreateBill) {
-                Icon(Icons.Default.Add, contentDescription = "记一笔")
+            if (!uiState.selectionMode) {
+                FloatingActionButton(onClick = onCreateBill) {
+                    Icon(Icons.Default.Add, contentDescription = "记一笔")
+                }
             }
         }
     ) { padding ->
         Column(modifier = Modifier.padding(padding)) {
+            if (uiState.selectionMode) {
+                // 多选工具条
+                Surface(
+                    color = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        TextButton(onClick = { viewModel.exitSelectionMode() }) { Text("取消") }
+                        Text(
+                            text = "已选 ${uiState.selectedIds.size} 项",
+                            style = MaterialTheme.typography.titleSmall,
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(start = 8.dp)
+                        )
+                        TextButton(onClick = { viewModel.toggleSelectAll() }) {
+                            Text(
+                                if (uiState.selectedIds.size == uiState.bills.size && uiState.bills.isNotEmpty()) "取消全选"
+                                else "全选"
+                            )
+                        }
+                        Button(
+                            onClick = { showBatchDeleteDialog = true },
+                            enabled = uiState.selectedIds.isNotEmpty() && !uiState.isBatchDeleting,
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                        ) {
+                            if (uiState.isBatchDeleting) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = MaterialTheme.colorScheme.onError)
+                            else Text("删除")
+                        }
+                    }
+                }
+            } else {
             // Search bar
             OutlinedTextField(
                 value = searchQuery,
@@ -174,6 +220,7 @@ fun BillListScreen(
                     }
                 }
             }
+            }
 
             // Bill list with pull-to-refresh
             Box(
@@ -214,7 +261,18 @@ fun BillListScreen(
                                     }
                                 }
                                 items(bills, key = { it.id }) { bill ->
-                                    BillListItem(bill = bill, onClick = { onBillClick(bill.id) })
+                                    BillListItem(
+                                        bill = bill,
+                                        selectionMode = uiState.selectionMode,
+                                        selected = uiState.selectedIds.contains(bill.id),
+                                        onClick = {
+                                            if (uiState.selectionMode) viewModel.toggleSelect(bill.id)
+                                            else onBillClick(bill.id)
+                                        },
+                                        onLongClick = {
+                                            if (!uiState.selectionMode) viewModel.enterSelectionMode(bill.id)
+                                        }
+                                    )
                                     HorizontalDivider(modifier = Modifier.padding(start = 16.dp))
                                 }
                             }
@@ -307,6 +365,26 @@ fun BillListScreen(
             onDismiss = { showCategoryPicker = false }
         )
     }
+
+    // 批量删除确认框
+    if (showBatchDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showBatchDeleteDialog = false },
+            title = { Text("确认删除") },
+            text = { Text("确定删除选中的 ${uiState.selectedIds.size} 笔账单？删除后可在回收站恢复。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    showBatchDeleteDialog = false
+                    viewModel.batchDeleteSelected()
+                }) {
+                    Text("删除", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBatchDeleteDialog = false }) { Text("取消") }
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -373,8 +451,15 @@ fun CategoryFilterSheet(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun BillListItem(bill: Bill, onClick: () -> Unit) {
+fun BillListItem(
+    bill: Bill,
+    selectionMode: Boolean,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
     ListItem(
         headlineContent = {
             Text(text = bill.categoryName ?: bill.type)
@@ -382,12 +467,17 @@ fun BillListItem(bill: Bill, onClick: () -> Unit) {
         supportingContent = {
             bill.note?.let { Text(text = it, maxLines = 1) }
         },
+        leadingContent = if (selectionMode) {
+            { Checkbox(checked = selected, onCheckedChange = { onClick() }) }
+        } else {
+            null
+        },
         trailingContent = {
             AmountText(amount = bill.amount, type = bill.type)
         },
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick),
         colors = ListItemDefaults.colors()
     )
 }
