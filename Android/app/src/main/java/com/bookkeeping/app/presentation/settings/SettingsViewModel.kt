@@ -53,6 +53,19 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun updateEmail(email: String) {
+        viewModelScope.launch {
+            when (authRepository.updateProfile(email, null)) {
+                is Result.Success -> {
+                    _uiState.value = _uiState.value.copy(message = "邮箱已更新")
+                    loadUser()
+                }
+                is Result.Error -> _uiState.value = _uiState.value.copy(message = "更新失败")
+                is Result.Loading -> {}
+            }
+        }
+    }
+
     fun updateServerUrl(url: String) {
         tokenManager.serverUrl = url
         _uiState.value = _uiState.value.copy(serverUrl = url, message = "服务器地址已更新，重启应用生效")
