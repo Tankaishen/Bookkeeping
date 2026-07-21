@@ -1,14 +1,27 @@
 package com.bookkeeping.app.presentation.bills
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
 import com.bookkeeping.app.domain.model.Category
+import com.bookkeeping.app.util.ImageCompressor
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -20,6 +33,17 @@ fun BillFormScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var showCategoryPicker by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(5)
+    ) { uris ->
+        uris.forEach { uri ->
+            ImageCompressor.compress(context, uri)?.let { file ->
+                viewModel.addPendingFile(file)
+            }
+        }
+    }
 
     LaunchedEffect(uiState.isSaved) {
         if (uiState.isSaved) onSaved()
@@ -108,6 +132,63 @@ fun BillFormScreen(
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
+
+        // Attachments section
+        Spacer(modifier = Modifier.height(16.dp))
+        Text("附件", style = MaterialTheme.typography.titleSmall)
+        Spacer(modifier = Modifier.height(8.dp))
+
+        val existingAttachments = uiState.existingAttachments.filter {
+            it.id !in uiState.removedAttachmentIds
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(existingAttachments.size) { index ->
+                val attach = existingAttachments[index]
+                Box {
+                    AsyncImage(
+                        model = viewModel.serverUrl + attach.fileUrl,
+                        contentDescription = attach.fileName,
+                        modifier = Modifier.size(80.dp).clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                    IconButton(
+                        onClick = { viewModel.removeExistingAttachment(attach.id) },
+                        modifier = Modifier.align(Alignment.TopEnd).size(24.dp)
+                    ) {
+                        Icon(Icons.Default.Close, "移除", modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+            items(uiState.pendingFiles.size) { index ->
+                val file = uiState.pendingFiles[index]
+                Box {
+                    AsyncImage(
+                        model = file,
+                        contentDescription = null,
+                        modifier = Modifier.size(80.dp).clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop
+                    )
+                    IconButton(
+                        onClick = { viewModel.removePendingFile(index) },
+                        modifier = Modifier.align(Alignment.TopEnd).size(24.dp)
+                    ) {
+                        Icon(Icons.Default.Close, "移除", modifier = Modifier.size(16.dp))
+                    }
+                }
+            }
+            item {
+                OutlinedCard(modifier = Modifier.size(80.dp), onClick = {
+                    imagePickerLauncher.launch(
+                        androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                    )
+                }) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(Icons.Default.Add, "添加附件")
+                    }
+                }
+            }
+        }
 
         // Transfer fields
         if (uiState.type == "transfer") {

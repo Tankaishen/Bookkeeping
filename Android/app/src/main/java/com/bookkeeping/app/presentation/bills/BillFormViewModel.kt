@@ -8,11 +8,13 @@ import com.bookkeeping.app.domain.repository.BillRepository
 import com.bookkeeping.app.domain.usecase.category.GetCategoriesUseCase
 import com.bookkeeping.app.util.DateUtils
 import com.bookkeeping.app.util.LedgerManager
+import com.bookkeeping.app.util.TokenManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 import javax.inject.Inject
 
 data class BillFormUiState(
@@ -33,7 +35,10 @@ data class BillFormUiState(
     val isSaving: Boolean = false,
     val error: String? = null,
     val isSaved: Boolean = false,
-    val conflictError: Boolean = false
+    val conflictError: Boolean = false,
+    val existingAttachments: List<BillAttachment> = emptyList(),
+    val pendingFiles: List<File> = emptyList(),
+    val removedAttachmentIds: List<Long> = emptyList()
 )
 
 @HiltViewModel
@@ -41,12 +46,15 @@ class BillFormViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val billRepository: BillRepository,
     private val getCategoriesUseCase: GetCategoriesUseCase,
-    private val ledgerManager: LedgerManager
+    private val ledgerManager: LedgerManager,
+    private val tokenManager: TokenManager
 ) : ViewModel() {
 
     private val billId: Long? = savedStateHandle.get<Long>("billId")?.takeIf { it > 0 }
     private fun ledgerId(): Long = ledgerManager.currentLedgerId.value ?: 0L
     private var loadedBill: Bill? = null
+
+    val serverUrl: String get() = tokenManager.serverUrl
 
     private val _uiState = MutableStateFlow(BillFormUiState(isEdit = billId != null))
     val uiState: StateFlow<BillFormUiState> = _uiState.asStateFlow()
@@ -84,7 +92,8 @@ class BillFormViewModel @Inject constructor(
                         version = bill.version,
                         fromAccount = bill.transfer?.fromAccount ?: "",
                         toAccount = bill.transfer?.toAccount ?: "",
-                        exchangeRate = bill.transfer?.exchangeRate?.toString() ?: ""
+                        exchangeRate = bill.transfer?.exchangeRate?.toString() ?: "",
+                        existingAttachments = bill.attachments
                     )
                 }
                 is Result.Error -> _uiState.value = _uiState.value.copy(error = "加载账单失败")
@@ -102,6 +111,18 @@ class BillFormViewModel @Inject constructor(
     fun onFromAccountChange(value: String) { _uiState.value = _uiState.value.copy(fromAccount = value) }
     fun onToAccountChange(value: String) { _uiState.value = _uiState.value.copy(toAccount = value) }
     fun onExchangeRateChange(value: String) { _uiState.value = _uiState.value.copy(exchangeRate = value) }
+
+    fun addPendingFile(file: File) {
+        _uiState.value = _uiState.value.copy(pendingFiles = _uiState.value.pendingFiles + file)
+    }
+
+    fun removePendingFile(index: Int) {
+        _uiState.value = _uiState.value.copy(pendingFiles = _uiState.value.pendingFiles.filterIndexed { i, _ -> i != index })
+    }
+
+    fun removeExistingAttachment(attachId: Long) {
+        _uiState.value = _uiState.value.copy(removedAttachmentIds = _uiState.value.removedAttachmentIds + attachId)
+    }
 
     fun save() {
         val state = _uiState.value
@@ -140,7 +161,18 @@ class BillFormViewModel @Inject constructor(
                 billRepository.createBill(ledgerId(), bill)
             }
             when (result) {
-                is Result.Success -> _uiState.value = _uiState.value.copy(isSaving = false, isSaved = true)
+                is Result.Success -> {
+                    val savedBill = result.data
+                    // Upload new attachments
+                    state.pendingFiles.forEach { file ->
+                        billRepository.uploadAttachment(ledgerId(), savedBill.id, file)
+                    }
+                    // Delete removed attachments
+                    state.removedAttachmentIds.forEach { attachId ->
+                        billRepository.deleteAttachment(ledgerId(), savedBill.id, attachId)
+                    }
+                    _uiState.value = _uiState.value.copy(isSaving = false, isSaved = true)
+                }
                 is Result.Error -> {
                     val err = result.error
                     _uiState.value = _uiState.value.copy(
