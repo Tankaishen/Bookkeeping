@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.bookkeeping.app.presentation.components.AppDrawer
+import com.bookkeeping.app.presentation.components.LedgerPickerSheet
 import com.bookkeeping.app.presentation.navigation.AppNavGraph
 import com.bookkeeping.app.presentation.navigation.Routes
 import com.bookkeeping.app.presentation.theme.BookkeepingTheme
@@ -44,6 +45,11 @@ class MainActivity : ComponentActivity() {
                 val scope = rememberCoroutineScope()
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val currentRoute = navBackStackEntry?.destination?.route
+
+                val ledgerName by ledgerManager.currentLedgerName.collectAsState()
+                var showLedgerPicker by remember { mutableStateOf(false) }
+                val ledgers by ledgerManager.cachedLedgers.collectAsState()
+                val currentLedgerId by ledgerManager.currentLedgerId.collectAsState()
 
                 val startDestination = if (tokenManager.isLoggedIn()) Routes.BILLS else Routes.LOGIN
 
@@ -96,6 +102,11 @@ class MainActivity : ComponentActivity() {
                             AppDrawer(
                                 currentRoute = currentRoute,
                                 username = "用户",
+                                currentLedgerName = ledgerName,
+                                onLedgerClick = {
+                                    showLedgerPicker = true
+                                    scope.launch { drawerState.close() }
+                                },
                                 onNavigate = { route ->
                                     scope.launch { drawerState.close() }
                                     if (route != currentRoute) {
@@ -135,6 +146,25 @@ class MainActivity : ComponentActivity() {
                             AppNavGraph(navController = navController, startDestination = startDestination)
                         }
                     }
+                }
+
+                if (showLedgerPicker) {
+                    LedgerPickerSheet(
+                        ledgers = ledgers,
+                        currentLedgerId = currentLedgerId,
+                        onSelect = { ledger ->
+                            scope.launch { ledgerManager.setCurrentLedger(ledger.id, ledger.name) }
+                            showLedgerPicker = false
+                        },
+                        onManage = {
+                            showLedgerPicker = false
+                            navController.navigate(Routes.LEDGERS) {
+                                popUpTo(Routes.BILLS) { saveState = true }
+                                launchSingleTop = true
+                            }
+                        },
+                        onDismiss = { showLedgerPicker = false }
+                    )
                 }
             }
         }

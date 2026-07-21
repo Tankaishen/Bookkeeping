@@ -23,7 +23,15 @@ val drawerItems = listOf(
 )
 
 @Composable
-fun AppDrawer(currentRoute: String?, username: String, onNavigate: (String) -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier) {
+fun AppDrawer(
+    currentRoute: String?,
+    username: String,
+    currentLedgerName: String?,
+    onLedgerClick: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onLogout: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     ModalDrawerSheet(modifier = modifier) {
         Column(modifier = Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(64.dp)) {
@@ -33,6 +41,13 @@ fun AppDrawer(currentRoute: String?, username: String, onNavigate: (String) -> U
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(text = username, style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            // Ledger selector
+            AssistChip(
+                onClick = onLedgerClick,
+                label = { Text(currentLedgerName ?: "选择账本") },
+                trailingIcon = { Icon(Icons.Default.ArrowDropDown, null) }
+            )
         }
         HorizontalDivider()
         Spacer(modifier = Modifier.height(8.dp))
