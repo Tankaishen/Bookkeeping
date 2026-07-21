@@ -8,6 +8,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.People
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -22,6 +23,7 @@ fun LedgerScreen(viewModel: LedgerViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()
     var showCreateDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<Ledger?>(null) }
+    var memberSheetTarget by remember { mutableStateOf<Ledger?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
 
     LaunchedEffect(uiState.switched) {
@@ -58,25 +60,35 @@ fun LedgerScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                                     }
                                 },
                                 trailingContent = {
-                                    Box {
-                                        IconButton(onClick = { showMenu = true }) {
-                                            Icon(Icons.Default.MoreVert, "更多")
+                                    Row {
+                                        if (ledger.type == "shared") {
+                                            IconButton(onClick = {
+                                                memberSheetTarget = ledger
+                                                viewModel.loadMembers(ledger.id)
+                                            }) {
+                                                Icon(Icons.Default.People, "成员")
+                                            }
                                         }
-                                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                                            DropdownMenuItem(
-                                                text = { Text("重命名") },
-                                                onClick = {
-                                                    showMenu = false
-                                                    renameTarget = ledger
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text("删除", color = MaterialTheme.colorScheme.error) },
-                                                onClick = {
-                                                    showMenu = false
-                                                    viewModel.deleteLedger(ledger.id)
-                                                }
-                                            )
+                                        Box {
+                                            IconButton(onClick = { showMenu = true }) {
+                                                Icon(Icons.Default.MoreVert, "更多")
+                                            }
+                                            DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                                                DropdownMenuItem(
+                                                    text = { Text("重命名") },
+                                                    onClick = {
+                                                        showMenu = false
+                                                        renameTarget = ledger
+                                                    }
+                                                )
+                                                DropdownMenuItem(
+                                                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                                                    onClick = {
+                                                        showMenu = false
+                                                        viewModel.deleteLedger(ledger.id)
+                                                    }
+                                                )
+                                            }
                                         }
                                     }
                                 },
@@ -128,6 +140,16 @@ fun LedgerScreen(viewModel: LedgerViewModel = hiltViewModel()) {
                 ) { Text("保存") }
             },
             dismissButton = { TextButton(onClick = { renameTarget = null }) { Text("取消") } }
+        )
+    }
+
+    memberSheetTarget?.let { ledger ->
+        MemberSheet(
+            members = uiState.members,
+            loading = uiState.membersLoading,
+            onAddMember = { userId -> viewModel.addMember(ledger.id, userId) },
+            onRemoveMember = { userId -> viewModel.removeMember(ledger.id, userId) },
+            onDismiss = { memberSheetTarget = null }
         )
     }
 }

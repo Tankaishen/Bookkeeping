@@ -3,6 +3,7 @@ package com.bookkeeping.app.presentation.ledgers
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bookkeeping.app.domain.model.Ledger
+import com.bookkeeping.app.domain.model.LedgerMember
 import com.bookkeeping.app.domain.model.Result
 import com.bookkeeping.app.domain.repository.LedgerRepository
 import com.bookkeeping.app.util.LedgerManager
@@ -18,7 +19,9 @@ data class LedgerUiState(
     val isLoading: Boolean = false,
     val error: String? = null,
     val currentLedgerId: Long? = null,
-    val switched: Boolean = false
+    val switched: Boolean = false,
+    val members: List<LedgerMember> = emptyList(),
+    val membersLoading: Boolean = false
 )
 
 @HiltViewModel
@@ -92,6 +95,37 @@ class LedgerViewModel @Inject constructor(
                     }
                 }
                 is Result.Error -> _uiState.value = _uiState.value.copy(error = "删除失败")
+                is Result.Loading -> {}
+            }
+        }
+    }
+
+    fun loadMembers(ledgerId: Long) {
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(membersLoading = true)
+            when (val result = ledgerRepository.getMembers(ledgerId)) {
+                is Result.Success -> _uiState.value = _uiState.value.copy(members = result.data, membersLoading = false)
+                is Result.Error -> _uiState.value = _uiState.value.copy(membersLoading = false, error = "加载成员失败")
+                is Result.Loading -> {}
+            }
+        }
+    }
+
+    fun addMember(ledgerId: Long, userId: Long) {
+        viewModelScope.launch {
+            when (ledgerRepository.addMember(ledgerId, userId, "member")) {
+                is Result.Success -> loadMembers(ledgerId)
+                is Result.Error -> _uiState.value = _uiState.value.copy(error = "添加失败")
+                is Result.Loading -> {}
+            }
+        }
+    }
+
+    fun removeMember(ledgerId: Long, userId: Long) {
+        viewModelScope.launch {
+            when (ledgerRepository.removeMember(ledgerId, userId)) {
+                is Result.Success -> loadMembers(ledgerId)
+                is Result.Error -> _uiState.value = _uiState.value.copy(error = "移除失败")
                 is Result.Loading -> {}
             }
         }
