@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.bookkeeping.app.presentation.components.ErrorBanner
 import com.bookkeeping.app.presentation.components.LoadingIndicator
 import com.bookkeeping.app.presentation.statistics.components.*
 
@@ -53,6 +54,8 @@ fun StatisticsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        uiState.error?.let { ErrorBanner(message = it) }
+
         if (uiState.isLoading) {
             LoadingIndicator()
         } else {
@@ -61,56 +64,64 @@ fun StatisticsScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Pie chart
-            if (uiState.categoryStats.isNotEmpty()) {
-                Text("分类占比", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1 to "一级", 2 to "二级", 3 to "三级").forEach { (level, label) ->
-                        FilterChip(selected = uiState.categoryLevel == level, onClick = { viewModel.setCategoryLevel(level) }, label = { Text(label) })
-                    }
+            // 分类占比：层级切换始终可见；空数据显示占位，区块不再消失
+            Text("分类占比", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1 to "一级", 2 to "二级", 3 to "三级").forEach { (level, label) ->
+                    FilterChip(selected = uiState.categoryLevel == level, onClick = { viewModel.setCategoryLevel(level) }, label = { Text(label) })
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                PieChart(data = uiState.categoryStats)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            when {
+                uiState.categoryLoading -> SectionLoading()
+                uiState.categoryStats.isEmpty() -> EmptyPlaceholder()
+                else -> PieChart(data = uiState.categoryStats)
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Trend
-            if (uiState.trend.isNotEmpty()) {
-                Text("收支趋势", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("day" to "日", "week" to "周", "month" to "月").forEach { (value, label) ->
-                        FilterChip(selected = uiState.granularity == value, onClick = { viewModel.setGranularity(value) }, label = { Text(label) })
-                    }
+            // 收支趋势
+            Text("收支趋势", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("day" to "日", "week" to "周", "month" to "月").forEach { (value, label) ->
+                    FilterChip(selected = uiState.granularity == value, onClick = { viewModel.setGranularity(value) }, label = { Text(label) })
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                TrendLineChart(data = uiState.trend)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            when {
+                uiState.trendLoading -> SectionLoading()
+                uiState.trend.isEmpty() -> EmptyPlaceholder()
+                else -> TrendLineChart(data = uiState.trend)
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Monthly compare
-            if (uiState.compare.isNotEmpty()) {
-                Text("月度对比", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                CompareBarChart(data = uiState.compare)
+            // 月度对比
+            Text("月度对比", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            when {
+                uiState.compareLoading -> SectionLoading()
+                uiState.compare.isEmpty() -> EmptyPlaceholder()
+                else -> CompareBarChart(data = uiState.compare)
             }
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            // Top categories
-            if (uiState.topCategories.isNotEmpty()) {
-                Text("Top 分类", style = MaterialTheme.typography.titleMedium)
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(1 to "一级", 2 to "二级", 3 to "三级").forEach { (level, label) ->
-                        FilterChip(selected = uiState.topLevel == level, onClick = { viewModel.setTopLevel(level) }, label = { Text(label) })
-                    }
+            // Top 分类：层级切换始终可见
+            Text("Top 分类", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1 to "一级", 2 to "二级", 3 to "三级").forEach { (level, label) ->
+                    FilterChip(selected = uiState.topLevel == level, onClick = { viewModel.setTopLevel(level) }, label = { Text(label) })
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                TopRankChart(data = uiState.topCategories)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            when {
+                uiState.topLoading -> SectionLoading()
+                uiState.topCategories.isEmpty() -> EmptyPlaceholder()
+                else -> TopRankChart(data = uiState.topCategories)
             }
         }
     }
@@ -155,5 +166,29 @@ fun StatisticsScreen(
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun SectionLoading() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+    }
+}
+
+@Composable
+private fun EmptyPlaceholder() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 24.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text("暂无数据", color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
