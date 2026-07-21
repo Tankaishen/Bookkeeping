@@ -11,11 +11,20 @@ class DynamicBaseUrlInterceptor @Inject constructor(
 ) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val original = chain.request()
-        val baseUrl = tokenManager.serverUrl.let { if (it.endsWith("/")) it else "$it/" }
-        val newUrl = baseUrl.toHttpUrl().newBuilder()
-            .addPathSegments(original.url.encodedPath.removePrefix("/"))
-            .encodedQuery(original.url.encodedQuery)
-            .build()
+        var serverUrl = tokenManager.serverUrl.trim()
+        if (!serverUrl.startsWith("http://") && !serverUrl.startsWith("https://")) {
+            serverUrl = "http://$serverUrl"
+        }
+        if (!serverUrl.endsWith("/")) serverUrl += "/"
+
+        val newUrl = try {
+            serverUrl.toHttpUrl().newBuilder()
+                .addPathSegments(original.url.encodedPath.removePrefix("/"))
+                .encodedQuery(original.url.encodedQuery)
+                .build()
+        } catch (e: IllegalArgumentException) {
+            return chain.proceed(original)
+        }
         return chain.proceed(original.newBuilder().url(newUrl).build())
     }
 }
