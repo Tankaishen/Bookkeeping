@@ -75,10 +75,10 @@ class CategoryViewModel @Inject constructor(
         }
     }
 
-    fun createCategory(name: String, parentId: Long?) {
+    fun createCategory(name: String, icon: String?, parentId: Long?, sortOrder: Int?) {
         val ledgerId = ledgerManager.currentLedgerId.value ?: return
         viewModelScope.launch {
-            when (categoryRepository.createCategory(ledgerId, name, _uiState.value.selectedType, parentId, null)) {
+            when (categoryRepository.createCategory(ledgerId, name, _uiState.value.selectedType, parentId, icon, sortOrder)) {
                 is Result.Success -> loadCategories()
                 is Result.Error -> _uiState.value = _uiState.value.copy(error = "创建失败")
                 is Result.Loading -> {}

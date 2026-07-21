@@ -40,8 +40,8 @@ class CategoryRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun createCategory(ledgerId: Long, name: String, type: String, parentId: Long?, icon: String?): Result<Category> = safeApiCall {
-        val r = categoryApi.createCategory(ledgerId, CreateCategoryRequest(name, type, parentId, icon))
+    override suspend fun createCategory(ledgerId: Long, name: String, type: String, parentId: Long?, icon: String?, sortOrder: Int?): Result<Category> = safeApiCall {
+        val r = categoryApi.createCategory(ledgerId, CreateCategoryRequest(name, type, parentId, icon, sortOrder))
         if (r.code == 0 && r.data != null) r.data.toDomain() else throw ApiException(r.code, r.message)
     }
 
@@ -56,7 +56,7 @@ class CategoryRepositoryImpl @Inject constructor(
     }
 
     override suspend fun batchCreate(ledgerId: Long, categories: List<Triple<String, String, Long?>>): Result<Unit> = safeApiCall {
-        val r = categoryApi.batchCreateCategories(ledgerId, BatchCreateCategoryRequest(categories.map { CreateCategoryRequest(it.first, it.second, it.third, null) }))
+        val r = categoryApi.batchCreateCategories(ledgerId, BatchCreateCategoryRequest(categories.map { CreateCategoryRequest(it.first, it.second, it.third, null, null) }))
         if (r.code != 0) throw ApiException(r.code, r.message)
     }
 

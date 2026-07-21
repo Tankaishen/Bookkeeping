@@ -98,7 +98,7 @@ fun CategoryScreen(viewModel: CategoryViewModel = hiltViewModel()) {
                 OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("分类名称") })
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.createCategory(name, null); showAddDialog = false }, enabled = name.isNotBlank()) { Text("创建") }
+                TextButton(onClick = { viewModel.createCategory(name, null, null, null); showAddDialog = false }, enabled = name.isNotBlank()) { Text("创建") }
             },
             dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("取消") } }
         )
