@@ -5,10 +5,10 @@ import retrofit2.http.*
 
 interface AuthApi {
     @POST("api/v1/auth/login")
-    suspend fun login(@Body request: LoginRequest): ApiResponse<TokenResponse>
+    suspend fun login(@Body request: LoginRequest): ApiResponse<AuthResponse>
 
     @POST("api/v1/auth/register")
-    suspend fun register(@Body request: RegisterRequest): ApiResponse<TokenResponse>
+    suspend fun register(@Body request: RegisterRequest): ApiResponse<AuthResponse>
 
     @POST("api/v1/auth/refresh")
     suspend fun refresh(@Body request: RefreshRequest): ApiResponse<TokenResponse>
