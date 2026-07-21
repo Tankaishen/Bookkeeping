@@ -35,7 +35,7 @@ class LedgerRepositoryImpl @Inject constructor(private val ledgerApi: LedgerApi)
 
     override suspend fun getMembers(ledgerId: Long): Result<List<LedgerMember>> = safeApiCall {
         val r = ledgerApi.getMembers(ledgerId)
-        if (r.code == 0 && r.data != null) r.data.map { LedgerMember(it.id, it.user_id, it.username, it.role, it.joined_at) }
+        if (r.code == 0 && r.data != null) r.data.map { LedgerMember(it.id, it.user_id, it.username ?: "用户 ${it.user_id}", it.role, it.joined_at) }
         else throw ApiException(r.code, r.message)
     }
 

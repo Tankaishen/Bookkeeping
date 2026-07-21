@@ -16,7 +16,7 @@ class StatisticsRepositoryImpl @Inject constructor(private val statisticsApi: St
 
     override suspend fun getByCategory(ledgerId: Long, start: String?, end: String?, type: String?, currency: String?, level: Int?): Result<List<CategoryStat>> = safeApiCall {
         val r = statisticsApi.getByCategory(ledgerId, start, end, type, currency, level)
-        if (r.code == 0 && r.data != null) r.data.map { CategoryStat(it.category_id, it.category_name, it.amount, it.percentage) }
+        if (r.code == 0 && r.data != null) r.data.map { CategoryStat(it.category_id, it.category_name, it.total, it.percentage) }
         else throw ApiException(r.code, r.message)
     }
 
@@ -34,7 +34,7 @@ class StatisticsRepositoryImpl @Inject constructor(private val statisticsApi: St
 
     override suspend fun getTop(ledgerId: Long, start: String?, end: String?, type: String?, limit: Int?, level: Int?): Result<List<TopCategory>> = safeApiCall {
         val r = statisticsApi.getTop(ledgerId, start, end, type, limit, level)
-        if (r.code == 0 && r.data != null) r.data.map { TopCategory(it.category_id, it.category_name, it.amount) }
+        if (r.code == 0 && r.data != null) r.data.map { TopCategory(it.category_id, it.category_name, it.total) }
         else throw ApiException(r.code, r.message)
     }
 }
