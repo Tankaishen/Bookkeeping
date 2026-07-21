@@ -7,6 +7,7 @@ import com.bookkeeping.app.domain.model.*
 import com.bookkeeping.app.domain.repository.BillRepository
 import com.bookkeeping.app.domain.usecase.category.GetCategoriesUseCase
 import com.bookkeeping.app.util.DateUtils
+import com.bookkeeping.app.util.LedgerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,11 +40,12 @@ data class BillFormUiState(
 class BillFormViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val billRepository: BillRepository,
-    private val getCategoriesUseCase: GetCategoriesUseCase
+    private val getCategoriesUseCase: GetCategoriesUseCase,
+    private val ledgerManager: LedgerManager
 ) : ViewModel() {
 
     private val billId: Long? = savedStateHandle.get<Long>("billId")?.takeIf { it > 0 }
-    private val ledgerId: Long = 1L
+    private fun ledgerId(): Long = ledgerManager.currentLedgerId.value ?: 0L
     private var loadedBill: Bill? = null
 
     private val _uiState = MutableStateFlow(BillFormUiState(isEdit = billId != null))
@@ -57,7 +59,7 @@ class BillFormViewModel @Inject constructor(
     private fun loadCategories() {
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
-            when (val result = getCategoriesUseCase(ledgerId)) {
+            when (val result = getCategoriesUseCase(ledgerId())) {
                 is Result.Success -> _uiState.value = _uiState.value.copy(categories = result.data, isLoading = false)
                 is Result.Error -> _uiState.value = _uiState.value.copy(isLoading = false)
                 is Result.Loading -> {}
@@ -67,7 +69,7 @@ class BillFormViewModel @Inject constructor(
 
     private fun loadBill(id: Long) {
         viewModelScope.launch {
-            when (val result = billRepository.getBill(ledgerId, id)) {
+            when (val result = billRepository.getBill(ledgerId(), id)) {
                 is Result.Success -> {
                     val bill = result.data
                     loadedBill = bill
@@ -111,7 +113,7 @@ class BillFormViewModel @Inject constructor(
 
         val bill = Bill(
             id = billId ?: 0,
-            ledgerId = ledgerId,
+            ledgerId = ledgerId(),
             type = state.type,
             amount = amount,
             currency = state.currency,
@@ -133,9 +135,9 @@ class BillFormViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isSaving = true, error = null)
             val result = if (state.isEdit) {
-                billRepository.updateBill(ledgerId, billId!!, bill)
+                billRepository.updateBill(ledgerId(), billId!!, bill)
             } else {
-                billRepository.createBill(ledgerId, bill)
+                billRepository.createBill(ledgerId(), bill)
             }
             when (result) {
                 is Result.Success -> _uiState.value = _uiState.value.copy(isSaving = false, isSaved = true)

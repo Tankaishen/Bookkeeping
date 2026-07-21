@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.bookkeeping.app.domain.model.Bill
 import com.bookkeeping.app.domain.model.Result
 import com.bookkeeping.app.domain.repository.BillRepository
+import com.bookkeeping.app.util.LedgerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,16 +21,25 @@ data class TrashUiState(
 
 @HiltViewModel
 class TrashViewModel @Inject constructor(
-    private val billRepository: BillRepository
+    private val billRepository: BillRepository,
+    private val ledgerManager: LedgerManager
 ) : ViewModel() {
 
-    private val ledgerId: Long = 1L
     private val _uiState = MutableStateFlow(TrashUiState())
     val uiState: StateFlow<TrashUiState> = _uiState.asStateFlow()
 
-    init { loadTrash() }
+    init {
+        viewModelScope.launch {
+            ledgerManager.currentLedgerId.collect { ledgerId ->
+                if (ledgerId != null) {
+                    loadTrash()
+                }
+            }
+        }
+    }
 
     fun loadTrash() {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             when (val result = billRepository.getTrash(ledgerId, 1, 50)) {
@@ -41,6 +51,7 @@ class TrashViewModel @Inject constructor(
     }
 
     fun restore(billId: Long) {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
         viewModelScope.launch {
             when (billRepository.restoreBill(ledgerId, billId)) {
                 is Result.Success -> loadTrash()
@@ -51,6 +62,7 @@ class TrashViewModel @Inject constructor(
     }
 
     fun emptyTrash() {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
         viewModelScope.launch {
             when (billRepository.emptyTrash(ledgerId)) {
                 is Result.Success -> _uiState.value = TrashUiState()

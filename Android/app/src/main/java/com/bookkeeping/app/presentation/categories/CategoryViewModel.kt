@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.bookkeeping.app.domain.model.Category
 import com.bookkeeping.app.domain.model.Result
 import com.bookkeeping.app.domain.repository.CategoryRepository
+import com.bookkeeping.app.util.LedgerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,16 +23,25 @@ data class CategoryUiState(
 
 @HiltViewModel
 class CategoryViewModel @Inject constructor(
-    private val categoryRepository: CategoryRepository
+    private val categoryRepository: CategoryRepository,
+    private val ledgerManager: LedgerManager
 ) : ViewModel() {
 
-    private val ledgerId: Long = 1L
     private val _uiState = MutableStateFlow(CategoryUiState())
     val uiState: StateFlow<CategoryUiState> = _uiState.asStateFlow()
 
-    init { loadCategories() }
+    init {
+        viewModelScope.launch {
+            ledgerManager.currentLedgerId.collect { ledgerId ->
+                if (ledgerId != null) {
+                    loadCategories()
+                }
+            }
+        }
+    }
 
     fun loadCategories() {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             when (val result = categoryRepository.getCategories(ledgerId, _uiState.value.selectedType)) {
@@ -55,6 +65,7 @@ class CategoryViewModel @Inject constructor(
     }
 
     fun deleteCategory(id: Long) {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
         viewModelScope.launch {
             when (categoryRepository.deleteCategory(ledgerId, id)) {
                 is Result.Success -> loadCategories()
@@ -65,6 +76,7 @@ class CategoryViewModel @Inject constructor(
     }
 
     fun createCategory(name: String, parentId: Long?) {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
         viewModelScope.launch {
             when (categoryRepository.createCategory(ledgerId, name, _uiState.value.selectedType, parentId, null)) {
                 is Result.Success -> loadCategories()

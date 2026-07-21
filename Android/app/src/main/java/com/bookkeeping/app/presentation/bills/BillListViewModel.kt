@@ -6,6 +6,7 @@ import com.bookkeeping.app.domain.model.Bill
 import com.bookkeeping.app.domain.model.Result
 import com.bookkeeping.app.domain.usecase.bill.DeleteBillUseCase
 import com.bookkeeping.app.domain.usecase.bill.GetBillsUseCase
+import com.bookkeeping.app.util.LedgerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,24 +25,34 @@ data class BillListUiState(
     val filterType: String? = null,
     val keyword: String? = null,
     val startDate: String? = null,
-    val endDate: String? = null,
-    val currentLedgerId: Long = 1
+    val endDate: String? = null
 )
 
 @HiltViewModel
 class BillListViewModel @Inject constructor(
     private val getBillsUseCase: GetBillsUseCase,
-    private val deleteBillUseCase: DeleteBillUseCase
+    private val deleteBillUseCase: DeleteBillUseCase,
+    private val ledgerManager: LedgerManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BillListUiState())
     val uiState: StateFlow<BillListUiState> = _uiState.asStateFlow()
 
     init {
-        loadBills(refresh = true)
+        viewModelScope.launch {
+            ledgerManager.currentLedgerId.collect { ledgerId ->
+                if (ledgerId != null) {
+                    loadBills(refresh = true)
+                }
+            }
+        }
     }
 
+    private fun currentLedgerId(): Long = ledgerManager.currentLedgerId.value ?: 0L
+
     fun loadBills(refresh: Boolean = false) {
+        val ledgerId = currentLedgerId()
+        if (ledgerId == 0L) return
         val state = _uiState.value
         val page = if (refresh) 1 else state.currentPage
 
@@ -51,7 +62,7 @@ class BillListViewModel @Inject constructor(
                 isRefreshing = refresh
             )
             when (val result = getBillsUseCase(
-                ledgerId = state.currentLedgerId,
+                ledgerId = ledgerId,
                 page = page,
                 pageSize = 20,
                 type = state.filterType,
@@ -108,9 +119,11 @@ class BillListViewModel @Inject constructor(
     }
 
     fun deleteBill(billId: Long) {
+        val ledgerId = currentLedgerId()
+        if (ledgerId == 0L) return
         viewModelScope.launch {
             val state = _uiState.value
-            when (deleteBillUseCase(state.currentLedgerId, billId)) {
+            when (deleteBillUseCase(ledgerId, billId)) {
                 is Result.Success -> {
                     _uiState.value = state.copy(bills = state.bills.filter { it.id != billId })
                 }

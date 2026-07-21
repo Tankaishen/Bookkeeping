@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.bookkeeping.app.domain.model.*
 import com.bookkeeping.app.domain.usecase.statistics.GetStatisticsUseCase
 import com.bookkeeping.app.util.DateUtils
+import com.bookkeeping.app.util.LedgerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -28,16 +29,25 @@ data class StatisticsUiState(
 
 @HiltViewModel
 class StatisticsViewModel @Inject constructor(
-    private val getStatisticsUseCase: GetStatisticsUseCase
+    private val getStatisticsUseCase: GetStatisticsUseCase,
+    private val ledgerManager: LedgerManager
 ) : ViewModel() {
 
-    private val ledgerId: Long = 1L
     private val _uiState = MutableStateFlow(StatisticsUiState())
     val uiState: StateFlow<StatisticsUiState> = _uiState.asStateFlow()
 
-    init { loadAll() }
+    init {
+        viewModelScope.launch {
+            ledgerManager.currentLedgerId.collect { ledgerId ->
+                if (ledgerId != null) {
+                    loadAll()
+                }
+            }
+        }
+    }
 
     fun loadAll() {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
         val state = _uiState.value
         viewModelScope.launch {
             _uiState.value = state.copy(isLoading = true, error = null)
