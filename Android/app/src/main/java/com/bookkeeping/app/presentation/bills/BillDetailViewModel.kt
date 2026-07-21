@@ -7,6 +7,7 @@ import com.bookkeeping.app.domain.model.Bill
 import com.bookkeeping.app.domain.model.Result
 import com.bookkeeping.app.domain.repository.BillRepository
 import com.bookkeeping.app.util.LedgerManager
+import com.bookkeeping.app.util.TokenManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,8 +26,11 @@ data class BillDetailUiState(
 class BillDetailViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val billRepository: BillRepository,
-    private val ledgerManager: LedgerManager
+    private val ledgerManager: LedgerManager,
+    private val tokenManager: TokenManager
 ) : ViewModel() {
+
+    val serverUrl: String get() = tokenManager.serverUrl
 
     private val billId: Long = savedStateHandle.get<Long>("billId") ?: 0L
     private fun ledgerId(): Long = ledgerManager.currentLedgerId.value ?: 0L

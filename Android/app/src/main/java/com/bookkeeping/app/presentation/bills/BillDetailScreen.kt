@@ -1,7 +1,10 @@
 package com.bookkeeping.app.presentation.bills
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -10,8 +13,11 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil.compose.AsyncImage
 import com.bookkeeping.app.presentation.components.AmountText
 import com.bookkeeping.app.presentation.components.LoadingIndicator
 import com.bookkeeping.app.util.DateUtils
@@ -81,11 +87,35 @@ fun BillDetailScreen(
                     if (bill.attachments.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(16.dp))
                         Text("附件", style = MaterialTheme.typography.titleMedium)
-                        bill.attachments.forEach { attach ->
-                            Text(
-                                text = attach.fileName,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(vertical = 4.dp)
+                        Spacer(modifier = Modifier.height(8.dp))
+                        var previewUrl by remember { mutableStateOf<String?>(null) }
+                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(bill.attachments.size) { index ->
+                                val attach = bill.attachments[index]
+                                AsyncImage(
+                                    model = viewModel.serverUrl + attach.fileUrl,
+                                    contentDescription = attach.fileName,
+                                    modifier = Modifier
+                                        .size(100.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { previewUrl = viewModel.serverUrl + attach.fileUrl },
+                                    contentScale = ContentScale.Crop
+                                )
+                            }
+                        }
+                        previewUrl?.let { url ->
+                            AlertDialog(
+                                onDismissRequest = { previewUrl = null },
+                                text = {
+                                    AsyncImage(
+                                        model = url,
+                                        contentDescription = null,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                },
+                                confirmButton = {
+                                    TextButton(onClick = { previewUrl = null }) { Text("关闭") }
+                                }
                             )
                         }
                     }
