@@ -3,9 +3,11 @@ package com.bookkeeping.app.presentation.bills
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.bookkeeping.app.domain.model.Bill
+import com.bookkeeping.app.domain.model.Category
 import com.bookkeeping.app.domain.model.Result
 import com.bookkeeping.app.domain.usecase.bill.DeleteBillUseCase
 import com.bookkeeping.app.domain.usecase.bill.GetBillsUseCase
+import com.bookkeeping.app.domain.usecase.category.GetCategoriesUseCase
 import com.bookkeeping.app.util.LedgerManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,13 +27,16 @@ data class BillListUiState(
     val filterType: String? = null,
     val keyword: String? = null,
     val startDate: String? = null,
-    val endDate: String? = null
+    val endDate: String? = null,
+    val categoryId: Long? = null,
+    val categories: List<Category> = emptyList()
 )
 
 @HiltViewModel
 class BillListViewModel @Inject constructor(
     private val getBillsUseCase: GetBillsUseCase,
     private val deleteBillUseCase: DeleteBillUseCase,
+    private val getCategoriesUseCase: GetCategoriesUseCase,
     private val ledgerManager: LedgerManager
 ) : ViewModel() {
 
@@ -43,12 +48,25 @@ class BillListViewModel @Inject constructor(
             ledgerManager.currentLedgerId.collect { ledgerId ->
                 if (ledgerId != null) {
                     loadBills(refresh = true)
+                    loadCategories()
                 }
             }
         }
     }
 
     private fun currentLedgerId(): Long = ledgerManager.currentLedgerId.value ?: 0L
+
+    private fun loadCategories() {
+        val ledgerId = currentLedgerId()
+        if (ledgerId == 0L) return
+        viewModelScope.launch {
+            when (val result = getCategoriesUseCase(ledgerId)) {
+                is Result.Success -> _uiState.value = _uiState.value.copy(categories = result.data)
+                is Result.Error -> {}
+                is Result.Loading -> {}
+            }
+        }
+    }
 
     fun loadBills(refresh: Boolean = false) {
         val ledgerId = currentLedgerId()
@@ -67,6 +85,7 @@ class BillListViewModel @Inject constructor(
                 pageSize = 20,
                 type = state.filterType,
                 keyword = state.keyword,
+                categoryId = state.categoryId,
                 startDate = state.startDate,
                 endDate = state.endDate
             )) {
@@ -115,6 +134,16 @@ class BillListViewModel @Inject constructor(
 
     fun setKeyword(keyword: String?) {
         _uiState.value = _uiState.value.copy(keyword = keyword)
+        loadBills(refresh = true)
+    }
+
+    fun setDateRange(start: String?, end: String?) {
+        _uiState.value = _uiState.value.copy(startDate = start, endDate = end)
+        loadBills(refresh = true)
+    }
+
+    fun setCategoryId(categoryId: Long?) {
+        _uiState.value = _uiState.value.copy(categoryId = categoryId)
         loadBills(refresh = true)
     }
 
