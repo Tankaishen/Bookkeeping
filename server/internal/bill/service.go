@@ -72,6 +72,11 @@ type UpdateBillInput struct {
 	Transfer   *TransferInput `json:"transfer"`
 }
 
+// BatchDeleteInput holds the batch delete request data.
+type BatchDeleteInput struct {
+	IDs []uint `json:"ids"`
+}
+
 // ListResult holds a paginated list of bills.
 type ListResult struct {
 	Items    []models.Bill `json:"items"`
@@ -310,6 +315,51 @@ func (s *Service) SoftDelete(userID, ledgerID, billID uint) error {
 
 	s.logOperation(ledgerID, userID, "delete", billID)
 	return nil
+}
+
+// BatchSoftDelete soft-deletes multiple bills at once. IDs that do not exist,
+// are already soft-deleted, or belong to another ledger are skipped. Returns
+// the number of bills actually soft-deleted.
+func (s *Service) BatchSoftDelete(userID, ledgerID uint, ids []uint) (int, error) {
+	if err := s.repo.CheckMembership(ledgerID, userID); err != nil {
+		return 0, err
+	}
+
+	ids = dedupeUintIDs(ids)
+	if len(ids) == 0 {
+		return 0, fmt.Errorf("%w: ids must not be empty", ErrInvalidInput)
+	}
+
+	validIDs, err := s.repo.FindActiveIDsInLedger(ledgerID, ids)
+	if err != nil {
+		return 0, fmt.Errorf("database error: %w", err)
+	}
+	if len(validIDs) == 0 {
+		return 0, nil
+	}
+
+	if err := s.repo.SoftDeleteMany(validIDs); err != nil {
+		return 0, fmt.Errorf("failed to delete bills: %w", err)
+	}
+
+	for _, id := range validIDs {
+		s.logOperation(ledgerID, userID, "delete", id)
+	}
+	return len(validIDs), nil
+}
+
+// dedupeUintIDs removes duplicate IDs while preserving first-seen order.
+func dedupeUintIDs(ids []uint) []uint {
+	seen := make(map[uint]struct{}, len(ids))
+	result := make([]uint, 0, len(ids))
+	for _, id := range ids {
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		result = append(result, id)
+	}
+	return result
 }
 
 // Restore restores a soft-deleted bill and logs the operation.

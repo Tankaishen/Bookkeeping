@@ -95,6 +95,21 @@ func (r *Repository) SoftDelete(id uint) error {
 	return r.db.Delete(&models.Bill{}, id).Error
 }
 
+// SoftDeleteMany soft-deletes multiple bills by their primary keys.
+func (r *Repository) SoftDeleteMany(ids []uint) error {
+	return r.db.Delete(&models.Bill{}, ids).Error
+}
+
+// FindActiveIDsInLedger returns the subset of ids that belong to the given
+// ledger and are not already soft-deleted.
+func (r *Repository) FindActiveIDsInLedger(ledgerID uint, ids []uint) ([]uint, error) {
+	var found []uint
+	err := r.db.Model(&models.Bill{}).
+		Where("ledger_id = ? AND id IN ?", ledgerID, ids).
+		Pluck("id", &found).Error
+	return found, err
+}
+
 // Restore clears the deleted_at timestamp of a soft-deleted bill.
 func (r *Repository) Restore(id uint) error {
 	return r.db.Unscoped().

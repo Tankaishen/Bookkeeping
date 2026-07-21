@@ -80,3 +80,32 @@ func TestValidateCurrency(t *testing.T) {
 		})
 	}
 }
+
+func TestDedupeUintIDs(t *testing.T) {
+	tests := []struct {
+		name string
+		in   []uint
+		want []uint
+	}{
+		{"no duplicates", []uint{1, 2, 3}, []uint{1, 2, 3}},
+		{"with duplicates", []uint{3, 1, 3, 2, 1}, []uint{3, 1, 2}},
+		{"single repeated", []uint{7, 7, 7}, []uint{7}},
+		{"empty", []uint{}, []uint{}},
+		{"nil", nil, []uint{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := dedupeUintIDs(tt.in)
+			if len(got) != len(tt.want) {
+				t.Fatalf("expected %v, got %v", tt.want, got)
+			}
+			for i := range got {
+				if got[i] != tt.want[i] {
+					t.Errorf("expected %v, got %v", tt.want, got)
+					break
+				}
+			}
+		})
+	}
+}

@@ -35,6 +35,9 @@ func RegisterRoutes(r *gin.RouterGroup, h *Handler, authMW gin.HandlerFunc) {
 		r.GET("/trash", h.ListTrash)
 		r.DELETE("/trash", h.EmptyTrash)
 
+		// Batch route must come before /:id (same reason as /trash).
+		r.DELETE("/batch", h.BatchDelete)
+
 		r.GET("/:id", h.Get)
 		r.PUT("/:id", h.Update)
 		r.DELETE("/:id", h.Delete)
@@ -221,6 +224,35 @@ func (h *Handler) Delete(c *gin.Context) {
 	}
 
 	if err := h.svc.SoftDelete(userID, ledgerID, billID); err != nil {
+		handleServiceError(c, err)
+		return
+	}
+
+	common.Success(c, nil)
+}
+
+// BatchDelete soft-deletes multiple bills by ID. IDs that are invalid or do
+// not belong to the ledger are skipped.
+func (h *Handler) BatchDelete(c *gin.Context) {
+	userID := common.GetUserID(c)
+	if userID == 0 {
+		common.ErrorUnauthorized(c, "unauthorized")
+		return
+	}
+
+	ledgerID, err := parseIDParam(c, "ledgerId")
+	if err != nil {
+		common.ErrorBadRequest(c, "invalid ledger id")
+		return
+	}
+
+	var input BatchDeleteInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		common.ErrorBadRequest(c, "invalid request body: "+err.Error())
+		return
+	}
+
+	if _, err := h.svc.BatchSoftDelete(userID, ledgerID, input.IDs); err != nil {
 		handleServiceError(c, err)
 		return
 	}
