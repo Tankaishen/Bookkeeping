@@ -20,6 +20,11 @@ data class StatisticsUiState(
     val compare: List<ComparePoint> = emptyList(),
     val topCategories: List<TopCategory> = emptyList(),
     val isLoading: Boolean = false,
+    val summaryLoading: Boolean = false,
+    val categoryLoading: Boolean = false,
+    val trendLoading: Boolean = false,
+    val compareLoading: Boolean = false,
+    val topLoading: Boolean = false,
     val error: String? = null,
     val startDate: String = DateUtils.startOfMonth(),
     val endDate: String = DateUtils.endOfMonth(),
@@ -38,6 +43,13 @@ class StatisticsViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(StatisticsUiState())
     val uiState: StateFlow<StatisticsUiState> = _uiState.asStateFlow()
 
+    // 请求序号：快速切换时丢弃过期响应，避免旧数据闪现
+    private var summarySeq = 0
+    private var categorySeq = 0
+    private var trendSeq = 0
+    private var compareSeq = 0
+    private var topSeq = 0
+
     init {
         viewModelScope.launch {
             ledgerManager.currentLedgerId.collect { ledgerId ->
@@ -48,30 +60,16 @@ class StatisticsViewModel @Inject constructor(
         }
     }
 
+    /** 全量加载：首次进入、切换账本、修改日期范围。仅在完全无数据时显示整屏 loading。 */
     fun loadAll() {
-        val ledgerId = ledgerManager.currentLedgerId.value ?: return
-        val state = _uiState.value
-        viewModelScope.launch {
-            _uiState.value = state.copy(isLoading = true, error = null)
-            val summaryResult = getStatisticsUseCase.getSummary(ledgerId, state.startDate, state.endDate, state.type)
-            val categoryResult = getStatisticsUseCase.getByCategory(ledgerId, state.startDate, state.endDate, state.type, level = state.categoryLevel)
-            val trendResult = getStatisticsUseCase.getTrend(ledgerId, state.startDate, state.endDate, state.granularity)
-            val compareResult = getStatisticsUseCase.getCompare(ledgerId, state.startDate, state.endDate)
-            val topResult = getStatisticsUseCase.getTop(ledgerId, state.startDate, state.endDate, state.type, level = state.topLevel)
-
-            val allFailed = listOf(summaryResult, categoryResult, trendResult, compareResult, topResult)
-                .all { it is Result.Error }
-
-            _uiState.value = _uiState.value.copy(
-                isLoading = false,
-                error = if (allFailed) "加载统计数据失败" else null,
-                summary = (summaryResult as? Result.Success)?.data,
-                categoryStats = (categoryResult as? Result.Success)?.data ?: emptyList(),
-                trend = (trendResult as? Result.Success)?.data ?: emptyList(),
-                compare = (compareResult as? Result.Success)?.data ?: emptyList(),
-                topCategories = (topResult as? Result.Success)?.data ?: emptyList()
-            )
+        if (_uiState.value.summary == null && _uiState.value.trend.isEmpty()) {
+            _uiState.value = _uiState.value.copy(isLoading = true)
         }
+        loadSummary()
+        loadCategory()
+        loadTrend()
+        loadCompare()
+        loadTop()
     }
 
     fun setDateRange(start: String, end: String) {
@@ -81,21 +79,113 @@ class StatisticsViewModel @Inject constructor(
 
     fun setType(type: String) {
         _uiState.value = _uiState.value.copy(type = type)
-        loadAll()
+        loadSummary()
+        loadCategory()
+        loadTop()
     }
 
     fun setGranularity(granularity: String) {
         _uiState.value = _uiState.value.copy(granularity = granularity)
-        loadAll()
+        loadTrend()
     }
 
     fun setCategoryLevel(level: Int) {
         _uiState.value = _uiState.value.copy(categoryLevel = level)
-        loadAll()
+        loadCategory()
     }
 
     fun setTopLevel(level: Int) {
         _uiState.value = _uiState.value.copy(topLevel = level)
-        loadAll()
+        loadTop()
+    }
+
+    private fun loadSummary() {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
+        val state = _uiState.value
+        val seq = ++summarySeq
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(summaryLoading = true)
+            when (val r = getStatisticsUseCase.getSummary(ledgerId, state.startDate, state.endDate, state.type)) {
+                is Result.Success -> if (seq == summarySeq) {
+                    _uiState.value = _uiState.value.copy(summary = r.data, summaryLoading = false, isLoading = false, error = null)
+                }
+                is Result.Error -> if (seq == summarySeq) {
+                    _uiState.value = _uiState.value.copy(summaryLoading = false, isLoading = false, error = "加载统计数据失败")
+                }
+                is Result.Loading -> {}
+            }
+        }
+    }
+
+    private fun loadCategory() {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
+        val state = _uiState.value
+        val seq = ++categorySeq
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(categoryLoading = true)
+            when (val r = getStatisticsUseCase.getByCategory(ledgerId, state.startDate, state.endDate, state.type, level = state.categoryLevel)) {
+                is Result.Success -> if (seq == categorySeq) {
+                    _uiState.value = _uiState.value.copy(categoryStats = r.data, categoryLoading = false, isLoading = false, error = null)
+                }
+                is Result.Error -> if (seq == categorySeq) {
+                    _uiState.value = _uiState.value.copy(categoryLoading = false, isLoading = false, error = "加载统计数据失败")
+                }
+                is Result.Loading -> {}
+            }
+        }
+    }
+
+    private fun loadTrend() {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
+        val state = _uiState.value
+        val seq = ++trendSeq
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(trendLoading = true)
+            when (val r = getStatisticsUseCase.getTrend(ledgerId, state.startDate, state.endDate, state.granularity)) {
+                is Result.Success -> if (seq == trendSeq) {
+                    _uiState.value = _uiState.value.copy(trend = r.data, trendLoading = false, isLoading = false, error = null)
+                }
+                is Result.Error -> if (seq == trendSeq) {
+                    _uiState.value = _uiState.value.copy(trendLoading = false, isLoading = false, error = "加载统计数据失败")
+                }
+                is Result.Loading -> {}
+            }
+        }
+    }
+
+    private fun loadCompare() {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
+        val state = _uiState.value
+        val seq = ++compareSeq
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(compareLoading = true)
+            when (val r = getStatisticsUseCase.getCompare(ledgerId, state.startDate, state.endDate)) {
+                is Result.Success -> if (seq == compareSeq) {
+                    _uiState.value = _uiState.value.copy(compare = r.data, compareLoading = false, isLoading = false, error = null)
+                }
+                is Result.Error -> if (seq == compareSeq) {
+                    _uiState.value = _uiState.value.copy(compareLoading = false, isLoading = false, error = "加载统计数据失败")
+                }
+                is Result.Loading -> {}
+            }
+        }
+    }
+
+    private fun loadTop() {
+        val ledgerId = ledgerManager.currentLedgerId.value ?: return
+        val state = _uiState.value
+        val seq = ++topSeq
+        viewModelScope.launch {
+            _uiState.value = _uiState.value.copy(topLoading = true)
+            when (val r = getStatisticsUseCase.getTop(ledgerId, state.startDate, state.endDate, state.type, level = state.topLevel)) {
+                is Result.Success -> if (seq == topSeq) {
+                    _uiState.value = _uiState.value.copy(topCategories = r.data, topLoading = false, isLoading = false, error = null)
+                }
+                is Result.Error -> if (seq == topSeq) {
+                    _uiState.value = _uiState.value.copy(topLoading = false, isLoading = false, error = "加载统计数据失败")
+                }
+                is Result.Loading -> {}
+            }
+        }
     }
 }
