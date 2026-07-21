@@ -9,6 +9,7 @@ interface AuthRepository {
     suspend fun getCurrentUser(): Result<User>
     suspend fun updateProfile(email: String?, avatar: String?): Result<User>
     suspend fun changePassword(oldPassword: String, newPassword: String): Result<Unit>
+    suspend fun getOAuthUrl(provider: String): Result<Map<String, String>>
     fun isLoggedIn(): Boolean
     fun logout()
 }

@@ -16,16 +16,16 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun login(username: String, password: String): Result<Unit> = safeApiCall {
         val response = authApi.login(LoginRequest(username, password))
         if (response.code == 0 && response.data != null) {
-            tokenManager.accessToken = response.data.access_token
-            tokenManager.refreshToken = response.data.refresh_token
+            tokenManager.accessToken = response.data.tokens.access_token
+            tokenManager.refreshToken = response.data.tokens.refresh_token
         } else throw ApiException(response.code, response.message)
     }
 
     override suspend fun register(username: String, email: String, password: String): Result<Unit> = safeApiCall {
         val response = authApi.register(RegisterRequest(username, email, password))
         if (response.code == 0 && response.data != null) {
-            tokenManager.accessToken = response.data.access_token
-            tokenManager.refreshToken = response.data.refresh_token
+            tokenManager.accessToken = response.data.tokens.access_token
+            tokenManager.refreshToken = response.data.tokens.refresh_token
         } else throw ApiException(response.code, response.message)
     }
 
@@ -46,6 +46,12 @@ class AuthRepositoryImpl @Inject constructor(
     override suspend fun changePassword(oldPassword: String, newPassword: String): Result<Unit> = safeApiCall {
         val response = authApi.changePassword(ChangePasswordRequest(oldPassword, newPassword))
         if (response.code != 0) throw ApiException(response.code, response.message)
+    }
+
+    override suspend fun getOAuthUrl(provider: String): Result<Map<String, String>> = safeApiCall {
+        val response = authApi.getOAuthUrl(provider)
+        if (response.code == 0 && response.data != null) response.data
+        else throw ApiException(response.code, response.message)
     }
 
     override fun isLoggedIn(): Boolean = tokenManager.isLoggedIn()

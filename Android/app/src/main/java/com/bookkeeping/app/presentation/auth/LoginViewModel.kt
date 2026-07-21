@@ -6,6 +6,7 @@ import com.bookkeeping.app.domain.model.Result
 import com.bookkeeping.app.domain.usecase.auth.LoginUseCase
 import com.bookkeeping.app.domain.usecase.ledger.GetLedgersUseCase
 import com.bookkeeping.app.util.LedgerManager
+import com.bookkeeping.app.util.TokenManager
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,7 +26,8 @@ data class LoginUiState(
 class LoginViewModel @Inject constructor(
     private val loginUseCase: LoginUseCase,
     private val getLedgersUseCase: GetLedgersUseCase,
-    private val ledgerManager: LedgerManager
+    private val ledgerManager: LedgerManager,
+    private val tokenManager: TokenManager
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -78,5 +80,12 @@ class LoginViewModel @Inject constructor(
             }
             else -> false
         }
+    }
+
+    fun openOAuth(provider: String, context: android.content.Context) {
+        val serverUrl = tokenManager.serverUrl
+        val url = "$serverUrl/api/v1/auth/oauth/$provider"
+        val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+        context.startActivity(intent)
     }
 }
