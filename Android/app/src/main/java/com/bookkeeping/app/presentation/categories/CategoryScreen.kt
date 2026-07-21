@@ -4,6 +4,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -23,19 +25,27 @@ import com.bookkeeping.app.presentation.components.LoadingIndicator
 @Composable
 fun CategoryScreen(viewModel: CategoryViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()
-    var showAddDialog by remember { mutableStateOf(false) }
+    var showAddSheet by remember { mutableStateOf(false) }
     var showBatchDialog by remember { mutableStateOf(false) }
     var editingCategory by remember { mutableStateOf<Category?>(null) }
 
     Scaffold(
         floatingActionButton = {
             Column(horizontalAlignment = Alignment.End) {
-                FloatingActionButton(onClick = { showBatchDialog = true }, containerColor = MaterialTheme.colorScheme.secondaryContainer) {
-                    Icon(Icons.Default.Add, "批量添加")
+                ExtendedFloatingActionButton(
+                    onClick = { showBatchDialog = true },
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("批量添加")
                 }
                 Spacer(modifier = Modifier.height(12.dp))
-                FloatingActionButton(onClick = { showAddDialog = true }) {
-                    Icon(Icons.Default.Add, "新增分类")
+                ExtendedFloatingActionButton(onClick = { showAddSheet = true }) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("新增分类")
                 }
             }
         }
@@ -89,18 +99,15 @@ fun CategoryScreen(viewModel: CategoryViewModel = hiltViewModel()) {
         }
     }
 
-    if (showAddDialog) {
-        var name by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text("新增分类") },
-            text = {
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("分类名称") })
-            },
-            confirmButton = {
-                TextButton(onClick = { viewModel.createCategory(name, null, null, null); showAddDialog = false }, enabled = name.isNotBlank()) { Text("创建") }
-            },
-            dismissButton = { TextButton(onClick = { showAddDialog = false }) { Text("取消") } }
+    if (showAddSheet) {
+        AddCategorySheet(
+            categories = uiState.categories,
+            typeLabel = if (uiState.selectedType == "expense") "支出" else "收入",
+            onDismiss = { showAddSheet = false },
+            onConfirm = { name, icon, parentId, sortOrder ->
+                viewModel.createCategory(name, icon, parentId, sortOrder)
+                showAddSheet = false
+            }
         )
     }
 
@@ -131,7 +138,7 @@ private fun BatchCreateDialog(
     onDismiss: () -> Unit,
     onConfirm: (List<String>) -> Unit
 ) {
-    var names by remember { mutableStateOf(listOf("", "", "")) }
+    var names by remember { mutableStateOf(listOf("")) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -256,4 +263,110 @@ private fun CategoryRow(
         }
     }
     HorizontalDivider(modifier = Modifier.padding(start = (16 + level * 24).dp))
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AddCategorySheet(
+    categories: List<Category>,
+    typeLabel: String,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, icon: String?, parentId: Long?, sortOrder: Int?) -> Unit
+) {
+    var name by remember { mutableStateOf("") }
+    var icon by remember { mutableStateOf("") }
+    var sortOrder by remember { mutableStateOf("") }
+    var selectedParentId by remember { mutableStateOf<Long?>(null) }
+
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+        ) {
+            Text("新增分类（$typeLabel）", style = MaterialTheme.typography.titleLarge)
+            Spacer(modifier = Modifier.height(16.dp))
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("分类名称") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = icon,
+                onValueChange = { icon = it },
+                label = { Text("图标（可选）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = sortOrder,
+                onValueChange = { sortOrder = it.filter { c -> c.isDigit() } },
+                label = { Text("排序（可选）") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+            Text("父级分类（可选）", style = MaterialTheme.typography.titleSmall)
+            Spacer(modifier = Modifier.height(4.dp))
+
+            ParentOptionRow(
+                label = "无（顶级分类）",
+                selected = selectedParentId == null,
+                onClick = { selectedParentId = null }
+            )
+            categories.forEach { parent ->
+                ParentOptionRow(
+                    label = parent.name,
+                    selected = selectedParentId == parent.id,
+                    onClick = { selectedParentId = parent.id },
+                    indent = 1
+                )
+                parent.children.forEach { child ->
+                    ParentOptionRow(
+                        label = "${parent.name} > ${child.name}",
+                        selected = selectedParentId == child.id,
+                        onClick = { selectedParentId = child.id },
+                        indent = 2
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+            Button(
+                onClick = { onConfirm(name, icon.ifBlank { null }, selectedParentId, sortOrder.toIntOrNull()) },
+                enabled = name.isNotBlank(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) { Text("创建") }
+            Spacer(modifier = Modifier.height(32.dp))
+        }
+    }
+}
+
+@Composable
+private fun ParentOptionRow(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    indent: Int = 0
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(start = (indent * 16).dp, top = 4.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        RadioButton(selected = selected, onClick = onClick)
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
 }
