@@ -63,6 +63,10 @@ class BillRepositoryImpl @Inject constructor(
         val r = billApi.deleteBill(ledgerId, id); if (r.code != 0) throw ApiException(r.code, r.message)
     }
 
+    override suspend fun batchDeleteBills(ledgerId: Long, ids: List<Long>): Result<Unit> = safeApiCall {
+        val r = billApi.batchDeleteBills(ledgerId, BatchDeleteRequest(ids)); if (r.code != 0) throw ApiException(r.code, r.message)
+    }
+
     override suspend fun restoreBill(ledgerId: Long, id: Long): Result<Unit> = safeApiCall {
         val r = billApi.restoreBill(ledgerId, id); if (r.code != 0) throw ApiException(r.code, r.message)
     }

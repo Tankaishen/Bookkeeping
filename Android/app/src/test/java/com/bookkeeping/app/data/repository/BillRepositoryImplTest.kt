@@ -5,6 +5,7 @@ import com.bookkeeping.app.data.local.entity.BillEntity
 import com.bookkeeping.app.data.remote.api.BillApi
 import com.bookkeeping.app.data.remote.dto.ApiResponse
 import com.bookkeeping.app.data.remote.dto.BillDto
+import com.bookkeeping.app.data.remote.dto.BatchDeleteRequest
 import com.bookkeeping.app.data.remote.dto.BillListResponse
 import com.bookkeeping.app.data.remote.dto.CategoryDto
 import com.bookkeeping.app.domain.model.AppError
@@ -63,5 +64,21 @@ class BillRepositoryImplTest {
         val result = repository.getBills(1, 1, 20, null, null, null, null, null, null)
         assertTrue(result is Result.Error)
         assertTrue((result as Result.Error).error is AppError.NetworkError)
+    }
+
+    @Test
+    fun `batchDeleteBills success`() = runTest {
+        coEvery { billApi.batchDeleteBills(1, BatchDeleteRequest(listOf(1, 2))) } returns ApiResponse(0, "success", null)
+
+        val result = repository.batchDeleteBills(1, listOf(1, 2))
+        assertTrue(result is Result.Success)
+    }
+
+    @Test
+    fun `batchDeleteBills api error returns error`() = runTest {
+        coEvery { billApi.batchDeleteBills(1, any()) } returns ApiResponse(1, "fail", null)
+
+        val result = repository.batchDeleteBills(1, listOf(1, 2))
+        assertTrue(result is Result.Error)
     }
 }

@@ -19,3 +19,6 @@ data class UpdateBillRequest(val type: String, val amount: Double, val currency:
 
 @JsonClass(generateAdapter = true)
 data class BillListResponse(val items: List<BillDto>, val total: Long, val page: Int, val page_size: Int)
+
+@JsonClass(generateAdapter = true)
+data class BatchDeleteRequest(val ids: List<Long>)
