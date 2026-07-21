@@ -43,6 +43,16 @@ class BillListViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(BillListUiState())
     val uiState: StateFlow<BillListUiState> = _uiState.asStateFlow()
 
+    // 首次进入由 init 中的账本监听负责加载；首次加载完成后，其后每次 ON_RESUME 都刷新
+    private var hasLoadedOnce = false
+
+    /** 页面（重新）可见时调用。首次进入跳过（避免与 init 加载重复请求），其后返回时刷新最新数据。 */
+    fun onResume() {
+        if (hasLoadedOnce) {
+            refresh()
+        }
+    }
+
     init {
         viewModelScope.launch {
             ledgerManager.currentLedgerId.collect { ledgerId ->
@@ -90,6 +100,7 @@ class BillListViewModel @Inject constructor(
                 endDate = state.endDate
             )) {
                 is Result.Success -> {
+                    hasLoadedOnce = true
                     val pageData = result.data
                     val newBills = if (refresh) pageData.list else state.bills + pageData.list
                     _uiState.value = _uiState.value.copy(
@@ -103,6 +114,7 @@ class BillListViewModel @Inject constructor(
                     )
                 }
                 is Result.Error -> {
+                    hasLoadedOnce = true
                     _uiState.value = _uiState.value.copy(
                         isLoading = false,
                         isRefreshing = false,
