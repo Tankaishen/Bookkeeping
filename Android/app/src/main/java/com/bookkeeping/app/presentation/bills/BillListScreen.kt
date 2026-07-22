@@ -2,14 +2,19 @@ package com.bookkeeping.app.presentation.bills
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshContainer
@@ -395,52 +400,118 @@ fun CategoryFilterSheet(
     onSelect: (Long?) -> Unit,
     onDismiss: () -> Unit
 ) {
+    var expandedIds by remember { mutableStateOf(setOf<Long>()) }
+
+    fun toggle(id: Long) {
+        expandedIds = if (expandedIds.contains(id)) expandedIds - id else expandedIds + id
+    }
+
     ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp)
+        ) {
             Text("筛选分类", style = MaterialTheme.typography.titleLarge)
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             // "All" option to clear filter
-            TextButton(
-                onClick = { onSelect(null) },
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onSelect(null) }
+                    .padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = "全部分类",
+                    style = MaterialTheme.typography.bodyLarge,
                     color = if (selectedCategoryId == null) MaterialTheme.colorScheme.primary
                     else MaterialTheme.colorScheme.onSurface
                 )
             }
 
-            categories.forEach { parent ->
+            if (categories.isEmpty()) {
                 Text(
-                    text = parent.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(vertical = 8.dp)
+                    text = "暂无分类",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 16.dp)
                 )
-                parent.children.forEach { child ->
-                    if (child.children.isEmpty()) {
-                        TextButton(
-                            onClick = { onSelect(child.id) },
-                            modifier = Modifier.padding(start = 16.dp)
+            }
+
+            categories.forEach { parent ->
+                // 一级：点名称选中；点箭头展开/收起二级
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onSelect(parent.id) }
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = parent.name,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (selectedCategoryId == parent.id) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 8.dp)
+                    )
+                    if (parent.children.isNotEmpty()) {
+                        IconButton(onClick = { toggle(parent.id) }, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                if (expandedIds.contains(parent.id)) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = if (expandedIds.contains(parent.id)) "收起" else "展开"
+                            )
+                        }
+                    }
+                }
+
+                if (expandedIds.contains(parent.id)) {
+                    parent.children.forEach { child ->
+                        // 二级：点名称选中；有三级子级时箭头控制展开/收起
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 24.dp)
+                                .clickable { onSelect(child.id) }
+                                .padding(vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = child.name,
+                                style = MaterialTheme.typography.bodyLarge,
                                 color = if (selectedCategoryId == child.id) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface
+                                else MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 8.dp)
                             )
+                            if (child.children.isNotEmpty()) {
+                                IconButton(onClick = { toggle(child.id) }, modifier = Modifier.size(36.dp)) {
+                                    Icon(
+                                        if (expandedIds.contains(child.id)) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                        contentDescription = if (expandedIds.contains(child.id)) "收起" else "展开"
+                                    )
+                                }
+                            }
                         }
-                    } else {
-                        child.children.forEach { leaf ->
-                            TextButton(
-                                onClick = { onSelect(leaf.id) },
-                                modifier = Modifier.padding(start = 32.dp)
-                            ) {
-                                Text(
-                                    text = "${child.name} > ${leaf.name}",
-                                    color = if (selectedCategoryId == leaf.id) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface
-                                )
+
+                        if (expandedIds.contains(child.id)) {
+                            // 三级：叶子节点
+                            child.children.forEach { leaf ->
+                                TextButton(
+                                    onClick = { onSelect(leaf.id) },
+                                    modifier = Modifier.padding(start = 48.dp)
+                                ) {
+                                    Text(
+                                        text = leaf.name,
+                                        color = if (selectedCategoryId == leaf.id) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurface
+                                    )
+                                }
                             }
                         }
                     }
