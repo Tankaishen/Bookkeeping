@@ -20,7 +20,7 @@ interface BillApi {
     @DELETE("api/v1/ledgers/{ledgerId}/bills/{id}")
     suspend fun deleteBill(@Path("ledgerId") ledgerId: Long, @Path("id") id: Long): ApiResponse<Any?>
 
-    @DELETE("api/v1/ledgers/{ledgerId}/bills/batch")
+    @HTTP(method = "DELETE", path = "api/v1/ledgers/{ledgerId}/bills/batch", hasBody = true)
     suspend fun batchDeleteBills(@Path("ledgerId") ledgerId: Long, @Body request: BatchDeleteRequest): ApiResponse<Any?>
 
     @POST("api/v1/ledgers/{ledgerId}/bills/{id}/restore")
