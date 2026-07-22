@@ -10,7 +10,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.bookkeeping.app.presentation.components.AmountText
 import com.bookkeeping.app.presentation.components.ErrorBanner
 import com.bookkeeping.app.presentation.components.LoadingIndicator
@@ -20,6 +23,19 @@ import com.bookkeeping.app.presentation.components.LoadingIndicator
 fun TrashScreen(viewModel: TrashViewModel = hiltViewModel()) {
     val uiState by viewModel.uiState.collectAsState()
     var showEmptyDialog by remember { mutableStateOf(false) }
+
+    // 从详情页删除账单后返回时刷新回收站
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val lifecycle = lifecycleOwner.lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onResume()
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
 
     Scaffold(
         topBar = {

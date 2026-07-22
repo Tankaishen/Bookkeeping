@@ -28,6 +28,8 @@ class TrashViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(TrashUiState())
     val uiState: StateFlow<TrashUiState> = _uiState.asStateFlow()
 
+    private var hasLoadedOnce = false
+
     init {
         viewModelScope.launch {
             ledgerManager.currentLedgerId.collect { ledgerId ->
@@ -38,12 +40,22 @@ class TrashViewModel @Inject constructor(
         }
     }
 
+    /** 页面重新可见时调用（从详情页删除账单后返回时刷新）。 */
+    fun onResume() {
+        if (hasLoadedOnce) {
+            loadTrash()
+        }
+    }
+
     fun loadTrash() {
         val ledgerId = ledgerManager.currentLedgerId.value ?: return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isLoading = true)
             when (val result = billRepository.getTrash(ledgerId, 1, 50)) {
-                is Result.Success -> _uiState.value = TrashUiState(bills = result.data.list)
+                is Result.Success -> {
+                    hasLoadedOnce = true
+                    _uiState.value = TrashUiState(bills = result.data.list)
+                }
                 is Result.Error -> _uiState.value = _uiState.value.copy(isLoading = false, error = "加载失败")
                 is Result.Loading -> {}
             }
