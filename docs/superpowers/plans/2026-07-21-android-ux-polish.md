@@ -123,8 +123,9 @@ import androidx.lifecycle.LifecycleEventObserver
     val snackbarHostState = remember { SnackbarHostState() }
 
     // 页面每次可见（含首次进入与从编辑页返回）时重载账单
-    DisposableEffect(Unit) {
-        val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val lifecycle = lifecycleOwner.lifecycle
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.loadBill()
@@ -214,8 +215,9 @@ import androidx.lifecycle.LifecycleEventObserver
 
 ```kotlin
     // 从详情/编辑/新建页返回时刷新列表（删除、修改、新建后立即可见）
-    DisposableEffect(Unit) {
-        val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val lifecycle = lifecycleOwner.lifecycle
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 viewModel.onResume()

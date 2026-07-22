@@ -1,12 +1,13 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Table, Button, Select, DatePicker, Input, Tag, Space, Popconfirm, message, Typography } from 'antd';
+import { Table, Button, Select, Cascader, DatePicker, Input, Tag, Space, Popconfirm, message, Typography } from 'antd';
 import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import dayjs from 'dayjs';
 import { useLedgerStore } from '../stores/ledger';
 import { listBills, deleteBill } from '../api/bill';
-import type { Bill } from '../types';
+import { getCategoryTree } from '../api/category';
+import type { Bill, Category } from '../types';
 
 const { RangePicker } = DatePicker;
 const { Text } = Typography;
@@ -23,6 +24,20 @@ const typeLabelMap: Record<string, string> = {
   transfer: '转账',
 };
 
+interface CascaderOption {
+  value: number;
+  label: string;
+  children?: CascaderOption[];
+}
+
+function buildCascaderOptions(categories: Category[]): CascaderOption[] {
+  return categories.map((cat) => ({
+    value: cat.id,
+    label: cat.name,
+    children: cat.children && cat.children.length > 0 ? buildCascaderOptions(cat.children) : undefined,
+  }));
+}
+
 const Bills = () => {
   const navigate = useNavigate();
   const currentLedger = useLedgerStore((s) => s.currentLedger);
@@ -37,6 +52,20 @@ const Bills = () => {
   const [typeFilter, setTypeFilter] = useState<string | undefined>(undefined);
   const [dateRange, setDateRange] = useState<[dayjs.Dayjs, dayjs.Dayjs] | null>(null);
   const [keyword, setKeyword] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<number[]>([]);
+  const [categoryOptions, setCategoryOptions] = useState<CascaderOption[]>([]);
+
+  // Load category tree for filter
+  useEffect(() => {
+    if (!currentLedger) return;
+    getCategoryTree(currentLedger.id)
+      .then(({ data }) => {
+        setCategoryOptions(buildCascaderOptions(data.data || []));
+      })
+      .catch(() => {
+        setCategoryOptions([]);
+      });
+  }, [currentLedger]);
 
   const fetchBills = useCallback(async () => {
     if (!currentLedger) return;
@@ -44,6 +73,7 @@ const Bills = () => {
     try {
       const params: Record<string, unknown> = { page, page_size: pageSize };
       if (typeFilter) params.type = typeFilter;
+      if (categoryFilter.length > 0) params.category_id = categoryFilter[categoryFilter.length - 1];
       if (dateRange) {
         params.start_date = dateRange[0].format('YYYY-MM-DD');
         params.end_date = dateRange[1].format('YYYY-MM-DD');
@@ -58,7 +88,7 @@ const Bills = () => {
     } finally {
       setLoading(false);
     }
-  }, [currentLedger, page, pageSize, typeFilter, dateRange, keyword]);
+  }, [currentLedger, page, pageSize, typeFilter, categoryFilter, dateRange, keyword]);
 
   useEffect(() => {
     fetchBills();
@@ -169,6 +199,18 @@ const Bills = () => {
               { label: '支出', value: 'expense' },
               { label: '转账', value: 'transfer' },
             ]}
+          />
+          <Cascader
+            options={categoryOptions}
+            placeholder="分类"
+            changeOnSelect
+            allowClear
+            style={{ width: 160 }}
+            value={categoryFilter.length > 0 ? categoryFilter : undefined}
+            onChange={(val) => {
+              setCategoryFilter((val as number[]) || []);
+              setPage(1);
+            }}
           />
           <RangePicker
             value={dateRange}

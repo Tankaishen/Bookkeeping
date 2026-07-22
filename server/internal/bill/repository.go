@@ -137,7 +137,8 @@ func (r *Repository) List(ledgerID uint, f BillFilter) ([]models.Bill, int64, er
 		query = query.Where("type = ?", f.Type)
 	}
 	if f.CategoryID != nil {
-		query = query.Where("category_id = ?", *f.CategoryID)
+		ids := r.collectDescendantIDs(ledgerID, *f.CategoryID)
+		query = query.Where("category_id IN ?", ids)
 	}
 	if f.StartDate != nil {
 		query = query.Where("bill_date >= ?", *f.StartDate)
@@ -321,6 +322,27 @@ func (r *Repository) CheckMembership(ledgerID, userID uint) error {
 }
 
 // --- Helpers ---
+
+// collectDescendantIDs returns the given category ID along with all its
+// descendant IDs (up to 3 levels deep) within the specified ledger.
+func (r *Repository) collectDescendantIDs(ledgerID uint, categoryID uint) []uint {
+	ids := []uint{categoryID}
+	currentLevel := []uint{categoryID}
+
+	for i := 0; i < 3; i++ {
+		var childIDs []uint
+		r.db.Model(&models.Category{}).
+			Where("ledger_id = ? AND parent_id IN ?", ledgerID, currentLevel).
+			Pluck("id", &childIDs)
+		if len(childIDs) == 0 {
+			break
+		}
+		ids = append(ids, childIDs...)
+		currentLevel = childIDs
+	}
+
+	return ids
+}
 
 // normalizePagination clamps page and pageSize to sane defaults.
 func normalizePagination(page, pageSize int) (int, int) {
