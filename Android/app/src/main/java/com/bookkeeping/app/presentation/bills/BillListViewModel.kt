@@ -169,12 +169,18 @@ class BillListViewModel @Inject constructor(
         if (ledgerId == 0L) return
         viewModelScope.launch {
             val state = _uiState.value
-            when (deleteBillUseCase(ledgerId, billId)) {
+            when (val result = deleteBillUseCase(ledgerId, billId)) {
                 is Result.Success -> {
                     _uiState.value = state.copy(bills = state.bills.filter { it.id != billId })
                 }
                 is Result.Error -> {
-                    _uiState.value = state.copy(error = "删除失败")
+                    val msg = when (val err = result.error) {
+                        is com.bookkeeping.app.domain.model.AppError.NetworkError -> err.message
+                        is com.bookkeeping.app.domain.model.AppError.ApiError -> err.message
+                        is com.bookkeeping.app.domain.model.AppError.ConflictError -> err.message
+                        is com.bookkeeping.app.domain.model.AppError.AuthError -> "登录已过期，请重新登录"
+                    }
+                    _uiState.value = state.copy(error = "删除失败: $msg")
                 }
                 is Result.Loading -> {}
             }
@@ -211,7 +217,7 @@ class BillListViewModel @Inject constructor(
         if (ids.isEmpty()) return
         viewModelScope.launch {
             _uiState.value = _uiState.value.copy(isBatchDeleting = true)
-            when (batchDeleteBillsUseCase(ledgerId, ids)) {
+            when (val result = batchDeleteBillsUseCase(ledgerId, ids)) {
                 is Result.Success -> {
                     val state = _uiState.value
                     _uiState.value = state.copy(
@@ -223,7 +229,13 @@ class BillListViewModel @Inject constructor(
                 }
                 is Result.Error -> {
                     // 失败时保留多选状态以便重试
-                    _uiState.value = _uiState.value.copy(isBatchDeleting = false, error = "批量删除失败")
+                    val msg = when (val err = result.error) {
+                        is com.bookkeeping.app.domain.model.AppError.NetworkError -> err.message
+                        is com.bookkeeping.app.domain.model.AppError.ApiError -> err.message
+                        is com.bookkeeping.app.domain.model.AppError.ConflictError -> err.message
+                        is com.bookkeeping.app.domain.model.AppError.AuthError -> "登录已过期，请重新登录"
+                    }
+                    _uiState.value = _uiState.value.copy(isBatchDeleting = false, error = "批量删除失败: $msg")
                 }
                 is Result.Loading -> {}
             }

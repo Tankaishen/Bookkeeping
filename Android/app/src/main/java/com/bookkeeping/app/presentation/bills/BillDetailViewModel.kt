@@ -3,6 +3,7 @@ package com.bookkeeping.app.presentation.bills
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.bookkeeping.app.domain.model.AppError
 import com.bookkeeping.app.domain.model.Bill
 import com.bookkeeping.app.domain.model.Result
 import com.bookkeeping.app.domain.repository.BillRepository
@@ -54,9 +55,17 @@ class BillDetailViewModel @Inject constructor(
 
     fun deleteBill() {
         viewModelScope.launch {
-            when (billRepository.deleteBill(ledgerId(), billId)) {
+            when (val result = billRepository.deleteBill(ledgerId(), billId)) {
                 is Result.Success -> _uiState.value = _uiState.value.copy(isDeleted = true)
-                is Result.Error -> _uiState.value = _uiState.value.copy(error = "删除失败")
+                is Result.Error -> {
+                    val msg = when (val err = result.error) {
+                        is AppError.NetworkError -> err.message
+                        is AppError.ApiError -> err.message
+                        is AppError.ConflictError -> err.message
+                        is AppError.AuthError -> "登录已过期，请重新登录"
+                    }
+                    _uiState.value = _uiState.value.copy(error = "删除失败: $msg")
+                }
                 is Result.Loading -> {}
             }
         }
