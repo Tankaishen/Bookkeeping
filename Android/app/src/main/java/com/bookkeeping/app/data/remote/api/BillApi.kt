@@ -18,24 +18,24 @@ interface BillApi {
     suspend fun updateBill(@Path("ledgerId") ledgerId: Long, @Path("id") id: Long, @Body request: UpdateBillRequest): ApiResponse<BillDto>
 
     @DELETE("api/v1/ledgers/{ledgerId}/bills/{id}")
-    suspend fun deleteBill(@Path("ledgerId") ledgerId: Long, @Path("id") id: Long): ApiResponse<Unit>
+    suspend fun deleteBill(@Path("ledgerId") ledgerId: Long, @Path("id") id: Long): ApiResponse<Any?>
 
     @DELETE("api/v1/ledgers/{ledgerId}/bills/batch")
-    suspend fun batchDeleteBills(@Path("ledgerId") ledgerId: Long, @Body request: BatchDeleteRequest): ApiResponse<Unit>
+    suspend fun batchDeleteBills(@Path("ledgerId") ledgerId: Long, @Body request: BatchDeleteRequest): ApiResponse<Any?>
 
     @POST("api/v1/ledgers/{ledgerId}/bills/{id}/restore")
-    suspend fun restoreBill(@Path("ledgerId") ledgerId: Long, @Path("id") id: Long): ApiResponse<Unit>
+    suspend fun restoreBill(@Path("ledgerId") ledgerId: Long, @Path("id") id: Long): ApiResponse<Any?>
 
     @GET("api/v1/ledgers/{ledgerId}/bills/trash")
     suspend fun getTrash(@Path("ledgerId") ledgerId: Long, @Query("page") page: Int, @Query("page_size") pageSize: Int): ApiResponse<BillListResponse>
 
     @DELETE("api/v1/ledgers/{ledgerId}/bills/trash")
-    suspend fun emptyTrash(@Path("ledgerId") ledgerId: Long): ApiResponse<Unit>
+    suspend fun emptyTrash(@Path("ledgerId") ledgerId: Long): ApiResponse<Any?>
 
     @Multipart
     @POST("api/v1/ledgers/{ledgerId}/bills/{id}/attachments")
     suspend fun uploadAttachment(@Path("ledgerId") ledgerId: Long, @Path("id") id: Long, @Part file: MultipartBody.Part): ApiResponse<AttachmentDto>
 
     @DELETE("api/v1/ledgers/{ledgerId}/bills/{id}/attachments/{attachId}")
-    suspend fun deleteAttachment(@Path("ledgerId") ledgerId: Long, @Path("id") id: Long, @Path("attachId") attachId: Long): ApiResponse<Unit>
+    suspend fun deleteAttachment(@Path("ledgerId") ledgerId: Long, @Path("id") id: Long, @Path("attachId") attachId: Long): ApiResponse<Any?>
 }
